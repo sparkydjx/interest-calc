@@ -322,7 +322,9 @@ export function loanSummary({
 const CARD_MONTHS = 600;
 
 export function budgetModel({
+  solveFor = "leftover",
   grossPay,
+  targetLeftover = 0,
   estimatedTaxes = 0,
   otherWithholding = 0,
   otherIncome = 0,
@@ -337,8 +339,8 @@ export function budgetModel({
   years,
   periodsPerYear,
 }) {
+  const seekGross = solveFor === "gross";
   const amounts = {
-    grossPay,
     estimatedTaxes,
     otherWithholding,
     otherIncome,
@@ -350,20 +352,19 @@ export function budgetModel({
     debt,
     other,
   };
+  if (!seekGross) amounts.grossPay = grossPay;
+  else amounts.targetLeftover = targetLeftover;
+
   for (const [name, amount] of Object.entries(amounts)) {
+    if (name === "targetLeftover") {
+      if (!Number.isFinite(amount)) throw new Error("Enter a target leftover.");
+      continue;
+    }
     if (!Number.isFinite(amount) || amount < 0) {
       throw new Error(`Enter a ${budgetFieldLabel(name)} of zero or more.`);
     }
   }
 
-  const paycheckDeductions = estimatedTaxes + otherWithholding;
-  if (paycheckDeductions - grossPay > 0.001) {
-    throw new Error("Estimated taxes and other withholdings can't be more than gross pay.");
-  }
-
-  const netPay = grossPay - paycheckDeductions;
-  const grossIncome = grossPay + otherIncome;
-  const income = netPay + otherIncome;
   const categories = [
     { key: "housing", label: "Housing", amount: housing },
     { key: "food", label: "Food", amount: food },
@@ -374,11 +375,37 @@ export function budgetModel({
     { key: "other", label: "Other", amount: other },
   ];
   const expenses = categories.reduce((sum, category) => sum + category.amount, 0);
+
+  let resolvedGross = grossPay;
+  if (seekGross) {
+    resolvedGross = requiredGrossPay({
+      expenses,
+      targetLeftover,
+      otherIncome,
+      estimatedTaxes,
+      otherWithholding,
+    });
+    if (resolvedGross < -0.001) {
+      throw new Error(
+        "Those budget items need a negative gross pay. Lower expenses or withholdings, or raise other income."
+      );
+    }
+    if (resolvedGross < 0) resolvedGross = 0;
+  }
+
+  const paycheckDeductions = estimatedTaxes + otherWithholding;
+  if (paycheckDeductions - resolvedGross > 0.001) {
+    throw new Error("Estimated taxes and other withholdings can't be more than gross pay.");
+  }
+
+  const netPay = resolvedGross - paycheckDeductions;
+  const grossIncome = resolvedGross + otherIncome;
+  const income = netPay + otherIncome;
   const leftover = income - expenses;
   const savingsRate = income > 0 ? leftover / income : null;
   const expenseShare = income > 0 ? expenses / income : null;
-  const taxRate = grossPay > 0 ? estimatedTaxes / grossPay : null;
-  const withholdingRate = grossPay > 0 ? paycheckDeductions / grossPay : null;
+  const taxRate = resolvedGross > 0 ? estimatedTaxes / resolvedGross : null;
+  const withholdingRate = resolvedGross > 0 ? paycheckDeductions / resolvedGross : null;
   const breakdown = categories.map((category) => ({
     ...category,
     shareOfIncome: income > 0 ? category.amount / income : null,
@@ -403,7 +430,9 @@ export function budgetModel({
   }
 
   return {
-    grossPay,
+    solveFor: seekGross ? "gross" : "leftover",
+    targetLeftover: seekGross ? targetLeftover : leftover,
+    grossPay: resolvedGross,
     estimatedTaxes,
     otherWithholding,
     paycheckDeductions,
@@ -428,10 +457,21 @@ export function budgetModel({
   };
 }
 
+export function requiredGrossPay({
+  expenses,
+  targetLeftover,
+  otherIncome = 0,
+  estimatedTaxes = 0,
+  otherWithholding = 0,
+}) {
+  return expenses + targetLeftover - otherIncome + estimatedTaxes + otherWithholding;
+}
+
 function budgetFieldLabel(name) {
   return (
     {
       grossPay: "gross pay",
+      targetLeftover: "target leftover",
       estimatedTaxes: "estimated taxes amount",
       otherWithholding: "other withholdings amount",
       otherIncome: "other income",
