@@ -323,9 +323,11 @@ const CARD_MONTHS = 600;
 
 export function budgetModel({
   solveFor = "leftover",
+  taxMode = "amount",
   grossPay,
   targetLeftover = 0,
   estimatedTaxes = 0,
+  taxRate = 0,
   otherWithholding = 0,
   otherIncome = 0,
   housing,
@@ -340,8 +342,8 @@ export function budgetModel({
   periodsPerYear,
 }) {
   const seekGross = solveFor === "gross";
+  const usePercent = taxMode === "percent";
   const amounts = {
-    estimatedTaxes,
     otherWithholding,
     otherIncome,
     housing,
@@ -354,6 +356,8 @@ export function budgetModel({
   };
   if (!seekGross) amounts.grossPay = grossPay;
   else amounts.targetLeftover = targetLeftover;
+  if (usePercent) amounts.taxRate = taxRate;
+  else amounts.estimatedTaxes = estimatedTaxes;
 
   for (const [name, amount] of Object.entries(amounts)) {
     if (name === "targetLeftover") {
@@ -363,6 +367,9 @@ export function budgetModel({
     if (!Number.isFinite(amount) || amount < 0) {
       throw new Error(`Enter a ${budgetFieldLabel(name)} of zero or more.`);
     }
+  }
+  if (usePercent && taxRate >= 1) {
+    throw new Error("Tax percent must be below 100%.");
   }
 
   const categories = [
@@ -382,8 +389,10 @@ export function budgetModel({
       expenses,
       targetLeftover,
       otherIncome,
-      estimatedTaxes,
       otherWithholding,
+      taxMode: usePercent ? "percent" : "amount",
+      estimatedTaxes,
+      taxRate,
     });
     if (resolvedGross < -0.001) {
       throw new Error(
@@ -393,7 +402,8 @@ export function budgetModel({
     if (resolvedGross < 0) resolvedGross = 0;
   }
 
-  const paycheckDeductions = estimatedTaxes + otherWithholding;
+  const taxAmount = usePercent ? resolvedGross * taxRate : estimatedTaxes;
+  const paycheckDeductions = taxAmount + otherWithholding;
   if (paycheckDeductions - resolvedGross > 0.001) {
     throw new Error("Estimated taxes and other withholdings can't be more than gross pay.");
   }
@@ -404,7 +414,7 @@ export function budgetModel({
   const leftover = income - expenses;
   const savingsRate = income > 0 ? leftover / income : null;
   const expenseShare = income > 0 ? expenses / income : null;
-  const taxRate = resolvedGross > 0 ? estimatedTaxes / resolvedGross : null;
+  const effectiveTaxRate = usePercent ? taxRate : resolvedGross > 0 ? taxAmount / resolvedGross : null;
   const withholdingRate = resolvedGross > 0 ? paycheckDeductions / resolvedGross : null;
   const breakdown = categories.map((category) => ({
     ...category,
@@ -431,9 +441,10 @@ export function budgetModel({
 
   return {
     solveFor: seekGross ? "gross" : "leftover",
+    taxMode: usePercent ? "percent" : "amount",
     targetLeftover: seekGross ? targetLeftover : leftover,
     grossPay: resolvedGross,
-    estimatedTaxes,
+    estimatedTaxes: taxAmount,
     otherWithholding,
     paycheckDeductions,
     netPay,
@@ -444,7 +455,7 @@ export function budgetModel({
     leftover,
     savingsRate,
     expenseShare,
-    taxRate,
+    taxRate: effectiveTaxRate,
     withholdingRate,
     categories: breakdown,
     yearsHeld: projection?.yearsHeld ?? years,
@@ -461,9 +472,18 @@ export function requiredGrossPay({
   expenses,
   targetLeftover,
   otherIncome = 0,
-  estimatedTaxes = 0,
   otherWithholding = 0,
+  taxMode = "amount",
+  estimatedTaxes = 0,
+  taxRate = 0,
 }) {
+  if (taxMode === "percent") {
+    if (!Number.isFinite(taxRate) || taxRate < 0) {
+      throw new Error("Enter a tax percent of zero or more.");
+    }
+    if (taxRate >= 1) throw new Error("Tax percent must be below 100%.");
+    return (expenses + targetLeftover - otherIncome + otherWithholding) / (1 - taxRate);
+  }
   return expenses + targetLeftover - otherIncome + estimatedTaxes + otherWithholding;
 }
 
@@ -473,6 +493,7 @@ function budgetFieldLabel(name) {
       grossPay: "gross pay",
       targetLeftover: "target leftover",
       estimatedTaxes: "estimated taxes amount",
+      taxRate: "tax percent",
       otherWithholding: "other withholdings amount",
       otherIncome: "other income",
       housing: "housing amount",
