@@ -159,7 +159,8 @@ const HELP = {
     Leftover: "Net income minus every expense you entered.",
     Shortfall: "How much the expenses exceed net income in a typical month.",
     "Gross income": "Gross pay plus other monthly income, before paycheck taxes and withholdings.",
-    "Net income": "What is left to spend after estimated taxes and other withholdings, plus other income.",
+    "Net income": "Gross pay plus other income, minus estimated taxes and other withholdings.",
+    netIncome: "Gross pay plus other income, minus estimated taxes and other withholdings.",
     "Net pay": "Gross pay minus estimated taxes and other withholdings.",
     "Estimated taxes": "The tax amount withheld from the paycheck in this model.",
     "Other withholdings": "Non-tax paycheck deductions in this model.",
@@ -400,6 +401,14 @@ const MODES = {
       { name: "estimatedTaxes", label: "Estimated taxes", group: "income", prefix: "$", value: "1400", min: "0", step: "0.01" },
       { name: "otherWithholding", label: "Other withholdings", group: "income", prefix: "$", value: "400", min: "0", step: "0.01" },
       { name: "otherIncome", label: "Other income", group: "income", prefix: "$", value: "0", min: "0", step: "0.01" },
+      {
+        name: "netIncome",
+        label: "Net income",
+        group: "income",
+        type: "output",
+        prefix: "$",
+        compute: budgetNetIncome,
+      },
       { name: "housing", label: "Housing", group: "expenses", prefix: "$", value: "1600", min: "0", step: "0.01" },
       { name: "food", label: "Food", group: "expenses", prefix: "$", value: "650", min: "0", step: "0.01" },
       { name: "transport", label: "Transport", group: "expenses", prefix: "$", value: "350", min: "0", step: "0.01" },
@@ -447,6 +456,8 @@ form.addEventListener("input", (event) => {
     const name = event.target.name;
     renderForm(MODES[state.mode]);
     (form.querySelector(`[name="${name}"]:checked`) || form.querySelector(`[name="${name}"]`))?.focus();
+  } else {
+    updateOutputFields(state.values[state.mode]);
   }
   calculate();
 });
@@ -576,6 +587,7 @@ function renderForm(config) {
     ? `<div class="fields shared">${sharedFields.map((field) => renderField(field, values)).join("")}</div>`
     : "";
   form.innerHTML = `<div class="split">${columns}</div>${shared}${actions}`;
+  updateOutputFields(values);
 }
 
 function renderField(field, values) {
@@ -584,6 +596,13 @@ function renderField(field, values) {
   const label = fieldLabel(field, values);
   const mark = helpButton(fieldHelpKey(field, values));
   const id = `field-${field.name}`;
+  if (field.type === "output") {
+    const amount = typeof field.compute === "function" ? field.compute(withFieldDefaults(values)) : null;
+    const shown = Number.isFinite(amount) ? formatGrouped(formatMoneyInput(amount)) : "—";
+    const prefix = field.prefix ? `<span class="affix">${field.prefix}</span>` : "";
+    const suffix = field.suffix ? `<span class="affix">${field.suffix}</span>` : "";
+    return `<div class="field"><div class="label-line"><span id="${id}">${label}</span>${mark}</div><div class="control output" aria-labelledby="${id}">${prefix}<output data-output="${field.name}" for="field-grossPay field-estimatedTaxes field-otherWithholding field-otherIncome">${escapeAttr(shown)}</output>${suffix}</div></div>`;
+  }
   if (field.type === "checkbox") {
     const checked = value === true || value === "true" ? "checked" : "";
     const section = field.divide ? " section-break" : "";
@@ -620,6 +639,45 @@ function renderField(field, values) {
   return `<div class="field"><div class="label-line"><label for="${id}">${label}</label>${mark}</div><div class="control">${prefix}<input id="${id}" name="${field.name}" type="${type}" inputmode="decimal" value="${escapeAttr(value)}" ${min} ${step} ${group} required />${suffix}</div></div>`;
 }
 
+function budgetNetIncome(values) {
+  const gross = parseNumber(values?.grossPay);
+  const other = parseNumber(values?.otherIncome);
+  const taxes = parseNumber(values?.estimatedTaxes);
+  const withholding = parseNumber(values?.otherWithholding);
+  if (![gross, other, taxes, withholding].every(Number.isFinite)) return null;
+  return gross + other - taxes - withholding;
+}
+
+function withFieldDefaults(values) {
+  const merged = { ...(values || {}) };
+  for (const field of MODES[state.mode].fields) {
+    if (field.type === "output") continue;
+    if (merged[field.name] != null && merged[field.name] !== "") continue;
+    if (field.type === "checkbox") {
+      merged[field.name] = field.value;
+      continue;
+    }
+    merged[field.name] = field.value === "today" ? todayISO() : field.value;
+  }
+  return merged;
+}
+
+function formatMoneyInput(amount) {
+  const rounded = Math.round(amount * 100) / 100;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2);
+}
+
+function updateOutputFields(values) {
+  const resolved = withFieldDefaults(values);
+  for (const field of MODES[state.mode].fields) {
+    if (field.type !== "output" || typeof field.compute !== "function") continue;
+    const output = form.querySelector(`[data-output="${field.name}"]`);
+    if (!output) continue;
+    const amount = field.compute(resolved);
+    output.textContent = Number.isFinite(amount) ? formatGrouped(formatMoneyInput(amount)) : "—";
+  }
+}
+
 function calculate() {
   closeHelpTip();
   const config = MODES[state.mode];
@@ -646,6 +704,7 @@ function calculate() {
 function normalize(config, raw) {
   const input = {};
   for (const field of config.fields) {
+    if (field.type === "output") continue;
     if (field.when && !field.when(raw)) continue;
     if (!(field.name in raw)) continue;
     if (field.type === "checkbox") {
@@ -687,6 +746,7 @@ function readForm() {
   const data = new FormData(form);
   const values = {};
   for (const field of MODES[state.mode].fields) {
+    if (field.type === "output") continue;
     if (!form.elements[field.name]) continue;
     if (field.type === "checkbox") {
       values[field.name] = data.get(field.name) === "on";

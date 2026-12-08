@@ -1,4 +1,4 @@
-const CACHE = "interest-v40";
+const CACHE = "interest-v41";
 
 const ASSETS = [
   "./",
