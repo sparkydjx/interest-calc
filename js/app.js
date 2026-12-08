@@ -5,6 +5,7 @@ import {
   carComparison,
   creditCardSummary,
   loanSummary,
+  requiredGrossPay,
   stockGrowth,
 } from "./calc.js";
 
@@ -142,7 +143,12 @@ const HELP = {
     "Still owed": "The loan balance left when the comparison ends.",
   },
   budget: {
+    solveFor:
+      "Enter gross starts from paycheck gross and finds leftover. Solve for gross back-solves the gross pay needed for your expenses, withholdings, and a target leftover.",
     grossPay: "Your monthly pay before taxes and paycheck deductions.",
+    requiredGross: "The monthly gross pay that hits your target leftover after estimated taxes, other withholdings, other income, and expenses.",
+    targetLeftover:
+      "How much you want left each month after expenses. Use 0 to break even. A negative amount plans for a shortfall.",
     estimatedTaxes: "Federal, state, and local income tax plus Social Security and Medicare you expect withheld each month. This is an estimate, not a tax filing.",
     otherWithholding: "Other paycheck deductions such as retirement contributions, health premiums, or garnishments.",
     otherIncome: "Any other money that arrives in a typical month after its own taxes, such as side work or support payments.",
@@ -158,6 +164,7 @@ const HELP = {
     periodsPerYear: "How often growth is added to the invested leftover. Once it is added, it can grow too.",
     Leftover: "Net income minus every expense you entered.",
     Shortfall: "How much the expenses exceed net income in a typical month.",
+    "Gross pay": "Monthly pay before taxes and paycheck deductions. In Solve for gross, this is the amount that hits your target leftover.",
     "Gross income": "Gross pay plus other monthly income, before paycheck taxes and withholdings.",
     "Net income": "Gross pay plus other income, minus estimated taxes and other withholdings.",
     netIncome: "Gross pay plus other income, minus estimated taxes and other withholdings.",
@@ -395,12 +402,50 @@ const MODES = {
   budget: {
     label: "Budget",
     blurb:
-      "Start from monthly gross pay, subtract estimated taxes and other withholdings to get net income, then compare that with common expenses and see what leftover cash can grow to if you invest it each month.",
+      "Enter gross pay to see leftover, or solve for the gross pay that covers your expenses, estimated taxes, other withholdings, and a target leftover. Then see what leftover cash can grow to if you invest it each month.",
     fields: [
-      { name: "grossPay", label: "Gross pay", group: "income", prefix: "$", value: "7000", min: "0", step: "0.01" },
+      {
+        name: "solveFor",
+        label: "Calculate",
+        group: "income",
+        type: "radio",
+        value: "leftover",
+        options: [
+          { value: "leftover", label: "Enter gross" },
+          { value: "gross", label: "Solve for gross" },
+        ],
+      },
+      {
+        name: "grossPay",
+        label: "Gross pay",
+        group: "income",
+        prefix: "$",
+        value: "7000",
+        min: "0",
+        step: "0.01",
+        when: (values) => budgetSolveFor(values) !== "gross",
+      },
+      {
+        name: "targetLeftover",
+        label: "Target leftover",
+        group: "income",
+        prefix: "$",
+        value: "0",
+        step: "0.01",
+        when: (values) => budgetSolveFor(values) === "gross",
+      },
       { name: "estimatedTaxes", label: "Estimated taxes", group: "income", prefix: "$", value: "1400", min: "0", step: "0.01" },
       { name: "otherWithholding", label: "Other withholdings", group: "income", prefix: "$", value: "400", min: "0", step: "0.01" },
       { name: "otherIncome", label: "Other income", group: "income", prefix: "$", value: "0", min: "0", step: "0.01" },
+      {
+        name: "requiredGross",
+        label: "Gross pay",
+        group: "income",
+        type: "output",
+        prefix: "$",
+        compute: budgetRequiredGross,
+        when: (values) => budgetSolveFor(values) === "gross",
+      },
       {
         name: "netIncome",
         label: "Net income",
@@ -426,7 +471,7 @@ const MODES = {
         options: FREQUENCIES.filter((option) => option.value !== "2"),
       },
     ],
-    calculate: budgetModel,
+    calculate: (input) => budgetModel({ ...input, solveFor: input.solveFor === "gross" ? "gross" : "leftover" }),
     render: renderBudget,
   },
 };
@@ -452,7 +497,7 @@ form.addEventListener("input", (event) => {
   }
   state.values[state.mode] = { ...(state.values[state.mode] || {}), ...readForm() };
   saveState();
-  if (event.target.name === "kind" || event.target.name === "includeCarValue") {
+  if (event.target.name === "kind" || event.target.name === "includeCarValue" || event.target.name === "solveFor") {
     const name = event.target.name;
     renderForm(MODES[state.mode]);
     (form.querySelector(`[name="${name}"]:checked`) || form.querySelector(`[name="${name}"]`))?.focus();
@@ -601,7 +646,11 @@ function renderField(field, values) {
     const shown = Number.isFinite(amount) ? formatGrouped(formatMoneyInput(amount)) : "—";
     const prefix = field.prefix ? `<span class="affix">${field.prefix}</span>` : "";
     const suffix = field.suffix ? `<span class="affix">${field.suffix}</span>` : "";
-    return `<div class="field"><div class="label-line"><span id="${id}">${label}</span>${mark}</div><div class="control output" aria-labelledby="${id}">${prefix}<output data-output="${field.name}" for="field-grossPay field-estimatedTaxes field-otherWithholding field-otherIncome">${escapeAttr(shown)}</output>${suffix}</div></div>`;
+    const sources =
+      field.name === "requiredGross"
+        ? "field-targetLeftover field-estimatedTaxes field-otherWithholding field-otherIncome field-housing field-food field-transport field-utilities field-insurance field-debt field-other"
+        : "field-grossPay field-requiredGross field-estimatedTaxes field-otherWithholding field-otherIncome field-targetLeftover field-housing field-food field-transport field-utilities field-insurance field-debt field-other";
+    return `<div class="field"><div class="label-line"><span id="${id}">${label}</span>${mark}</div><div class="control output" aria-labelledby="${id}">${prefix}<output data-output="${field.name}" for="${sources}">${escapeAttr(shown)}</output>${suffix}</div></div>`;
   }
   if (field.type === "checkbox") {
     const checked = value === true || value === "true" ? "checked" : "";
@@ -639,11 +688,39 @@ function renderField(field, values) {
   return `<div class="field"><div class="label-line"><label for="${id}">${label}</label>${mark}</div><div class="control">${prefix}<input id="${id}" name="${field.name}" type="${type}" inputmode="decimal" value="${escapeAttr(value)}" ${min} ${step} ${group} required />${suffix}</div></div>`;
 }
 
-function budgetNetIncome(values) {
-  const gross = parseNumber(values?.grossPay);
+function budgetSolveFor(values) {
+  return values?.solveFor === "gross" ? "gross" : "leftover";
+}
+
+function budgetExpenseTotal(values) {
+  return ["housing", "food", "transport", "utilities", "insurance", "debt", "other"].reduce((sum, name) => {
+    const amount = parseNumber(values?.[name]);
+    return Number.isFinite(amount) ? sum + amount : NaN;
+  }, 0);
+}
+
+function budgetRequiredGross(values) {
+  const expenses = budgetExpenseTotal(values);
+  const target = parseNumber(values?.targetLeftover);
   const other = parseNumber(values?.otherIncome);
   const taxes = parseNumber(values?.estimatedTaxes);
   const withholding = parseNumber(values?.otherWithholding);
+  if (![expenses, target, other, taxes, withholding].every(Number.isFinite)) return null;
+  return requiredGrossPay({
+    expenses,
+    targetLeftover: target,
+    otherIncome: other,
+    estimatedTaxes: taxes,
+    otherWithholding: withholding,
+  });
+}
+
+function budgetNetIncome(values) {
+  const other = parseNumber(values?.otherIncome);
+  const taxes = parseNumber(values?.estimatedTaxes);
+  const withholding = parseNumber(values?.otherWithholding);
+  const gross =
+    budgetSolveFor(values) === "gross" ? budgetRequiredGross(values) : parseNumber(values?.grossPay);
   if (![gross, other, taxes, withholding].every(Number.isFinite)) return null;
   return gross + other - taxes - withholding;
 }
@@ -1014,15 +1091,21 @@ function formatYears(years) {
 }
 
 function renderBudget(output) {
+  const seekingGross = output.solveFor === "gross";
   const leftoverLabel = output.shortfall ? "Shortfall" : "Leftover";
+  const headline = seekingGross
+    ? stat("Gross pay", money.format(output.grossPay), true)
+    : stat(leftoverLabel, money.format(Math.abs(output.leftover)), true, !output.shortfall);
   const paySummary = [
-    stat("Gross income", money.format(output.grossIncome)),
+    seekingGross
+      ? stat(leftoverLabel, money.format(Math.abs(output.leftover)), false, !output.shortfall)
+      : stat("Gross income", money.format(output.grossIncome)),
     stat("Net income", money.format(output.income), false, null, "Net income"),
     stat("Estimated taxes", money.format(output.estimatedTaxes)),
     stat("Other withholdings", money.format(output.otherWithholding)),
   ];
   const budgetSummary = [
-    stat("Net pay", money.format(output.netPay)),
+    seekingGross ? stat("Gross income", money.format(output.grossIncome)) : stat("Net pay", money.format(output.netPay)),
     stat("Total expenses", money.format(output.expenses)),
     stat("Savings rate", output.savingsRate == null ? "—" : percent.format(output.savingsRate), false, output.leftover >= 0),
     stat("Expense share", output.expenseShare == null ? "—" : percent.format(output.expenseShare)),
@@ -1043,15 +1126,29 @@ function renderBudget(output) {
           ),
         ].join("");
 
+  const seekNote = seekingGross
+    ? note(
+        `Gross pay of ${money.format(output.grossPay)} covers ${money.format(output.expenses)} in expenses` +
+          (Math.abs(output.targetLeftover) < 0.005
+            ? " with no leftover"
+            : output.targetLeftover > 0
+              ? ` and leaves ${money.format(output.targetLeftover)} leftover`
+              : ` with a planned shortfall of ${money.format(Math.abs(output.targetLeftover))}`) +
+          ` after ${money.format(output.paycheckDeductions)} in taxes and other withholdings` +
+          (output.otherIncome > 0.004 ? ` and ${money.format(output.otherIncome)} other income` : "") +
+          "."
+      )
+    : note(
+        `Net pay is ${money.format(output.netPay)} after ${money.format(output.paycheckDeductions)} in taxes and other withholdings` +
+          (output.otherIncome > 0.004 ? `, plus ${money.format(output.otherIncome)} other income` : "") +
+          "."
+      );
+
   return [
-    stat(leftoverLabel, money.format(Math.abs(output.leftover)), true, !output.shortfall),
+    headline,
     `<div class="stat-row pairs">${paySummary.join("")}</div>`,
     `<div class="stat-row pairs">${budgetSummary.join("")}</div>`,
-    note(
-      `Net pay is ${money.format(output.netPay)} after ${money.format(output.paycheckDeductions)} in taxes and other withholdings` +
-        (output.otherIncome > 0.004 ? `, plus ${money.format(output.otherIncome)} other income` : "") +
-        "."
-    ),
+    seekNote,
     budgetBreakdown(output),
     projection,
   ].join("");
