@@ -322,7 +322,9 @@ export function loanSummary({
 const CARD_MONTHS = 600;
 
 export function budgetModel({
-  takeHome,
+  grossPay,
+  estimatedTaxes = 0,
+  otherWithholding = 0,
   otherIncome = 0,
   housing,
   food,
@@ -335,14 +337,33 @@ export function budgetModel({
   years,
   periodsPerYear,
 }) {
-  const amounts = { takeHome, otherIncome, housing, food, transport, utilities, insurance, debt, other };
+  const amounts = {
+    grossPay,
+    estimatedTaxes,
+    otherWithholding,
+    otherIncome,
+    housing,
+    food,
+    transport,
+    utilities,
+    insurance,
+    debt,
+    other,
+  };
   for (const [name, amount] of Object.entries(amounts)) {
     if (!Number.isFinite(amount) || amount < 0) {
       throw new Error(`Enter a ${budgetFieldLabel(name)} of zero or more.`);
     }
   }
 
-  const income = takeHome + otherIncome;
+  const paycheckDeductions = estimatedTaxes + otherWithholding;
+  if (paycheckDeductions - grossPay > 0.001) {
+    throw new Error("Estimated taxes and other withholdings can't be more than gross pay.");
+  }
+
+  const netPay = grossPay - paycheckDeductions;
+  const grossIncome = grossPay + otherIncome;
+  const income = netPay + otherIncome;
   const categories = [
     { key: "housing", label: "Housing", amount: housing },
     { key: "food", label: "Food", amount: food },
@@ -356,6 +377,8 @@ export function budgetModel({
   const leftover = income - expenses;
   const savingsRate = income > 0 ? leftover / income : null;
   const expenseShare = income > 0 ? expenses / income : null;
+  const taxRate = grossPay > 0 ? estimatedTaxes / grossPay : null;
+  const withholdingRate = grossPay > 0 ? paycheckDeductions / grossPay : null;
   const breakdown = categories.map((category) => ({
     ...category,
     shareOfIncome: income > 0 ? category.amount / income : null,
@@ -380,13 +403,20 @@ export function budgetModel({
   }
 
   return {
-    income,
-    takeHome,
+    grossPay,
+    estimatedTaxes,
+    otherWithholding,
+    paycheckDeductions,
+    netPay,
     otherIncome,
+    grossIncome,
+    income,
     expenses,
     leftover,
     savingsRate,
     expenseShare,
+    taxRate,
+    withholdingRate,
     categories: breakdown,
     yearsHeld: projection?.yearsHeld ?? years,
     futureValue: projection?.futureValue ?? 0,
@@ -401,7 +431,9 @@ export function budgetModel({
 function budgetFieldLabel(name) {
   return (
     {
-      takeHome: "take-home pay",
+      grossPay: "gross pay",
+      estimatedTaxes: "estimated taxes amount",
+      otherWithholding: "other withholdings amount",
       otherIncome: "other income",
       housing: "housing amount",
       food: "food amount",

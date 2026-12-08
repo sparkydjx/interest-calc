@@ -142,24 +142,30 @@ const HELP = {
     "Still owed": "The loan balance left when the comparison ends.",
   },
   budget: {
-    takeHome: "Pay you keep each month after taxes and paycheck deductions.",
-    otherIncome: "Any other money that arrives in a typical month, such as side work or support payments.",
+    grossPay: "Your monthly pay before taxes and paycheck deductions.",
+    estimatedTaxes: "Federal, state, and local income tax plus Social Security and Medicare you expect withheld each month. This is an estimate, not a tax filing.",
+    otherWithholding: "Other paycheck deductions such as retirement contributions, health premiums, or garnishments.",
+    otherIncome: "Any other money that arrives in a typical month after its own taxes, such as side work or support payments.",
     housing: "Rent or mortgage, plus any required HOA dues you pay every month.",
     food: "Groceries and eating out for the month.",
     transport: "Car payments, fuel, transit, rides, and parking for the month.",
     utilities: "Power, water, gas, trash, phone, and internet for the month.",
-    insurance: "Health, life, renters, or other insurance paid monthly and not already in housing.",
+    insurance: "Health, life, renters, or other insurance paid monthly and not already in housing or paycheck withholdings.",
     debt: "Minimum credit card, student loan, or other debt payments, not counting a mortgage listed under housing.",
     other: "Everything else you usually spend in a month.",
     annualRate: "How much you expect leftover money to earn each year if you invest it. Enter 8 for 8%.",
     years: "How many years to grow the leftover amount if you invest it every month.",
     periodsPerYear: "How often growth is added to the invested leftover. Once it is added, it can grow too.",
-    Leftover: "Monthly income minus every expense you entered.",
-    Shortfall: "How much the expenses exceed income in a typical month.",
-    "Total income": "Take-home pay plus other monthly income.",
+    Leftover: "Net income minus every expense you entered.",
+    Shortfall: "How much the expenses exceed net income in a typical month.",
+    "Gross income": "Gross pay plus other monthly income, before paycheck taxes and withholdings.",
+    "Net income": "What is left to spend after estimated taxes and other withholdings, plus other income.",
+    "Net pay": "Gross pay minus estimated taxes and other withholdings.",
+    "Estimated taxes": "The tax amount withheld from the paycheck in this model.",
+    "Other withholdings": "Non-tax paycheck deductions in this model.",
     "Total expenses": "All of the expense categories added together.",
-    "Savings rate": "Leftover divided by total income. Negative when expenses are higher than income.",
-    "Expense share": "Total expenses divided by total income.",
+    "Savings rate": "Leftover divided by net income. Negative when expenses are higher than net income.",
+    "Expense share": "Total expenses divided by net income.",
     "Invested leftover": "What the monthly leftover grows to if you invest that amount every month for the years you chose.",
     "You put in": "Every monthly leftover contribution added together, without growth.",
     Growth: "How much the invested leftover ends above the money you put in.",
@@ -388,9 +394,11 @@ const MODES = {
   budget: {
     label: "Budget",
     blurb:
-      "Compare monthly take-home pay with common expenses, then see what leftover cash can grow to if you invest it each month.",
+      "Start from monthly gross pay, subtract estimated taxes and other withholdings to get net income, then compare that with common expenses and see what leftover cash can grow to if you invest it each month.",
     fields: [
-      { name: "takeHome", label: "Take-home pay", group: "income", prefix: "$", value: "5200", min: "0", step: "0.01" },
+      { name: "grossPay", label: "Gross pay", group: "income", prefix: "$", value: "7000", min: "0", step: "0.01" },
+      { name: "estimatedTaxes", label: "Estimated taxes", group: "income", prefix: "$", value: "1400", min: "0", step: "0.01" },
+      { name: "otherWithholding", label: "Other withholdings", group: "income", prefix: "$", value: "400", min: "0", step: "0.01" },
       { name: "otherIncome", label: "Other income", group: "income", prefix: "$", value: "0", min: "0", step: "0.01" },
       { name: "housing", label: "Housing", group: "expenses", prefix: "$", value: "1600", min: "0", step: "0.01" },
       { name: "food", label: "Food", group: "expenses", prefix: "$", value: "650", min: "0", step: "0.01" },
@@ -947,16 +955,22 @@ function formatYears(years) {
 
 function renderBudget(output) {
   const leftoverLabel = output.shortfall ? "Shortfall" : "Leftover";
-  const summary = [
-    stat("Total income", money.format(output.income)),
+  const paySummary = [
+    stat("Gross income", money.format(output.grossIncome)),
+    stat("Net income", money.format(output.income), false, null, "Net income"),
+    stat("Estimated taxes", money.format(output.estimatedTaxes)),
+    stat("Other withholdings", money.format(output.otherWithholding)),
+  ];
+  const budgetSummary = [
+    stat("Net pay", money.format(output.netPay)),
     stat("Total expenses", money.format(output.expenses)),
     stat("Savings rate", output.savingsRate == null ? "—" : percent.format(output.savingsRate), false, output.leftover >= 0),
     stat("Expense share", output.expenseShare == null ? "—" : percent.format(output.expenseShare)),
   ];
   const projection = output.shortfall
-    ? note("Expenses are higher than income, so there is no leftover to invest on this plan.")
+    ? note("Expenses are higher than net income, so there is no leftover to invest on this plan.")
     : output.leftover <= 0.004
-      ? note("Income and expenses match. Raise income or trim spending to build an invested leftover.")
+      ? note("Net income and expenses match. Raise income or trim spending to build an invested leftover.")
       : [
           `<div class="stat-row">${[
             stat("Invested leftover", money.format(output.futureValue)),
@@ -971,7 +985,13 @@ function renderBudget(output) {
 
   return [
     stat(leftoverLabel, money.format(Math.abs(output.leftover)), true, !output.shortfall),
-    `<div class="stat-row pairs">${summary.join("")}</div>`,
+    `<div class="stat-row pairs">${paySummary.join("")}</div>`,
+    `<div class="stat-row pairs">${budgetSummary.join("")}</div>`,
+    note(
+      `Net pay is ${money.format(output.netPay)} after ${money.format(output.paycheckDeductions)} in taxes and other withholdings` +
+        (output.otherIncome > 0.004 ? `, plus ${money.format(output.otherIncome)} other income` : "") +
+        "."
+    ),
     budgetBreakdown(output),
     projection,
   ].join("");
@@ -1032,7 +1052,7 @@ function budgetBreakdown(output) {
       const width = Math.max(0, (category.amount / max) * 100);
       const share =
         category.shareOfIncome == null ? "—" : percent.format(category.shareOfIncome);
-      return `<div class="budget-row"><div class="budget-meta"><span>${escapeAttr(category.label)}</span><strong>${money.format(category.amount)}</strong><span>${share} of income</span></div><div class="budget-track" aria-hidden="true"><span class="budget-fill" style="width:${width.toFixed(1)}%"></span></div></div>`;
+      return `<div class="budget-row"><div class="budget-meta"><span>${escapeAttr(category.label)}</span><strong>${money.format(category.amount)}</strong><span>${share} of net</span></div><div class="budget-track" aria-hidden="true"><span class="budget-fill" style="width:${width.toFixed(1)}%"></span></div></div>`;
     })
     .join("");
   return `<section class="budget-breakdown"><h2>Expense breakdown</h2>${rows}</section>`;
