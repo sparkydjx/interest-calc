@@ -91,7 +91,7 @@ h1 {
 
 .tabs {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 0.35rem;
   margin: 0.9rem 0 0.35rem;
   padding: 0.3rem;
@@ -189,7 +189,7 @@ main {
   margin-top: 0.95rem;
   padding-top: 0.95rem;
   border-top: 1px solid var(--line);
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .fields.shared .check-row {
@@ -405,6 +405,56 @@ main {
   display: grid;
   gap: 0.65rem;
   margin-top: 1rem;
+}
+
+.budget-breakdown {
+  display: grid;
+  gap: 0.7rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--line);
+}
+
+.budget-breakdown h2 {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 650;
+}
+
+.budget-row {
+  display: grid;
+  gap: 0.28rem;
+}
+
+.budget-meta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 0.55rem;
+  align-items: baseline;
+  font-size: 0.88rem;
+}
+
+.budget-meta strong {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+.budget-meta span:last-child {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.budget-track {
+  height: 0.45rem;
+  border-radius: 999px;
+  background: rgba(26, 24, 20, 0.08);
+  overflow: hidden;
+}
+
+.budget-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
 }
 
 .payouts {
@@ -676,6 +726,14 @@ tbody tr:nth-child(even) {
   .fields.row {
     grid-template-columns: 1fr;
   }
+
+  .budget-meta {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .budget-meta span:last-child {
+    grid-column: 1 / -1;
+  }
 }
 
 @media (max-width: 28rem) {
@@ -692,6 +750,7 @@ tbody tr:nth-child(even) {
 
   .tabs {
     border-radius: 1rem;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .tab {

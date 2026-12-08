@@ -321,6 +321,99 @@ export function loanSummary({
 
 const CARD_MONTHS = 600;
 
+export function budgetModel({
+  takeHome,
+  otherIncome = 0,
+  housing,
+  food,
+  transport,
+  utilities,
+  insurance,
+  debt,
+  other,
+  annualRate,
+  years,
+  periodsPerYear,
+}) {
+  const amounts = { takeHome, otherIncome, housing, food, transport, utilities, insurance, debt, other };
+  for (const [name, amount] of Object.entries(amounts)) {
+    if (!Number.isFinite(amount) || amount < 0) {
+      throw new Error(`Enter a ${budgetFieldLabel(name)} of zero or more.`);
+    }
+  }
+
+  const income = takeHome + otherIncome;
+  const categories = [
+    { key: "housing", label: "Housing", amount: housing },
+    { key: "food", label: "Food", amount: food },
+    { key: "transport", label: "Transport", amount: transport },
+    { key: "utilities", label: "Utilities", amount: utilities },
+    { key: "insurance", label: "Insurance", amount: insurance },
+    { key: "debt", label: "Debt payments", amount: debt },
+    { key: "other", label: "Other", amount: other },
+  ];
+  const expenses = categories.reduce((sum, category) => sum + category.amount, 0);
+  const leftover = income - expenses;
+  const savingsRate = income > 0 ? leftover / income : null;
+  const expenseShare = income > 0 ? expenses / income : null;
+  const breakdown = categories.map((category) => ({
+    ...category,
+    shareOfIncome: income > 0 ? category.amount / income : null,
+    shareOfExpenses: expenses > 0 ? category.amount / expenses : null,
+  }));
+
+  let projection = null;
+  if (leftover > 0.004) {
+    projection = stockGrowth({
+      principal: 0,
+      annualRate,
+      years,
+      periodsPerYear,
+      contribution: leftover,
+      contributionPerYear: 12,
+      inflation: 0,
+      interestType: "compound",
+    });
+  } else {
+    periodicRate(annualRate, periodsPerYear);
+    countPeriods(years, periodsPerYear, "time period", { max: 12000 });
+  }
+
+  return {
+    income,
+    takeHome,
+    otherIncome,
+    expenses,
+    leftover,
+    savingsRate,
+    expenseShare,
+    categories: breakdown,
+    yearsHeld: projection?.yearsHeld ?? years,
+    futureValue: projection?.futureValue ?? 0,
+    contributed: projection?.contributed ?? 0,
+    growth: projection?.growth ?? 0,
+    series:
+      projection?.series?.map(({ year, value, contributed }) => ({ year, value, contributed })) ?? null,
+    shortfall: leftover < -0.004,
+  };
+}
+
+function budgetFieldLabel(name) {
+  return (
+    {
+      takeHome: "take-home pay",
+      otherIncome: "other income",
+      housing: "housing amount",
+      food: "food amount",
+      transport: "transport amount",
+      utilities: "utilities amount",
+      insurance: "insurance amount",
+      debt: "debt payment amount",
+      other: "other expenses amount",
+    }[name] || "amount"
+  );
+}
+
 export function creditCardSummary({
   balance,
   annualRate,
