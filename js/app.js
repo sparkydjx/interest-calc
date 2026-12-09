@@ -673,6 +673,27 @@ const FIELD_GROUPS = {
   savings: "Savings",
 };
 
+// Must be initialized before selectMode() runs: Solve for gross renders an output
+// field that totals these expenses during the first paint.
+const BUDGET_EXPENSE_FIELDS = [
+  "healthInsurance",
+  "lifeInsurance",
+  "vehicleInsurance",
+  "otherInsurance",
+  "mortgageRent",
+  "food",
+  "electricity",
+  "gas",
+  "water",
+  "cableInternet",
+  "cellphone",
+  "vehicleFuel",
+  "entertainment",
+  "tithe",
+  "subscriptions",
+  "other",
+];
+
 selectMode(state.mode, { keepStored: true });
 
 function selectMode(mode, { keepStored = false } = {}) {
@@ -826,25 +847,6 @@ function budgetTitheMode(values) {
 function budgetSavingsMode(values) {
   return values?.savingsMode === "percent" ? "percent" : "amount";
 }
-
-const BUDGET_EXPENSE_FIELDS = [
-  "healthInsurance",
-  "lifeInsurance",
-  "vehicleInsurance",
-  "otherInsurance",
-  "mortgageRent",
-  "food",
-  "electricity",
-  "gas",
-  "water",
-  "cableInternet",
-  "cellphone",
-  "vehicleFuel",
-  "entertainment",
-  "tithe",
-  "subscriptions",
-  "other",
-];
 
 function budgetExpenseTotal(values) {
   const titheMode = budgetTitheMode(values);
