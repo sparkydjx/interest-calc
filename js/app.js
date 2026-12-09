@@ -1,6 +1,7 @@
 import {
   annuityValues,
   bondPrice,
+  budgetModel,
   carComparison,
   creditCardSummary,
   loanSummary,
@@ -139,6 +140,43 @@ const HELP = {
     "Investment account": "Money invested because you bought the cheaper car. The car itself is not included.",
     "Interest paid": "Interest charged on the loan payments that fall inside the comparison.",
     "Still owed": "The loan balance left when the comparison ends.",
+  },
+  budget: {
+    grossIncome: "Your monthly pay before taxes.",
+    taxMode: "Choose whether estimated taxes are a fixed dollar amount or a percent of gross income.",
+    estimatedTaxes:
+      "Federal, state, and local income tax plus Social Security and Medicare you expect to pay each month, as a dollar amount. This is an estimate, not a tax filing.",
+    taxRate: "Estimated taxes as a percent of gross income. Enter 20 for 20%. This is an estimate, not a tax filing.",
+    netIncome: "Gross income minus estimated taxes.",
+    healthInsurance: "Monthly health insurance premiums you pay, if they are not already taken out before you enter gross income.",
+    lifeInsurance: "Monthly life insurance premiums.",
+    vehicleInsurance: "Monthly auto or other vehicle insurance premiums.",
+    otherInsurance: "Any other monthly insurance, such as renters, homeowners, dental, or disability.",
+    mortgageRent: "Monthly mortgage payment or rent.",
+    food: "Groceries and eating out for the month.",
+    electricity: "Monthly electricity bill.",
+    gas: "Monthly gas utility bill for the home.",
+    water: "Monthly water and sewer bill.",
+    cableInternet: "Monthly cable TV and internet service.",
+    cellphone: "Monthly cellphone plan cost.",
+    vehicleFuel: "Fuel for vehicles in a typical month.",
+    entertainment: "Movies, hobbies, dining for fun, and similar spending.",
+    tithe: "Monthly giving or tithe amount.",
+    subscriptions: "Streaming and memberships such as Netflix, Patreon, YouTube Premium, and similar services.",
+    other: "Everything else you usually spend in a month.",
+    savingsMode: "Choose whether to enter savings as a fixed dollar amount or as a percent of net income.",
+    savingsAmount: "How much you set aside to save each month, as a dollar amount.",
+    savingsRate: "How much you set aside to save each month, as a percent of net income. Enter 10 for 10%.",
+    Leftover: "Net income minus expenses and savings.",
+    Shortfall: "How much expenses and savings exceed net income in a typical month.",
+    "Gross income": "Monthly pay before taxes.",
+    "Net income": "Gross income minus estimated taxes.",
+    "Estimated taxes": "The tax amount in this model. If you chose percent of gross, this is gross income times that rate.",
+    "Tax rate": "Estimated taxes as a share of gross income.",
+    "Total expenses": "All of the expense categories added together, not including savings.",
+    Savings: "The amount set aside to save this month.",
+    "Savings rate": "Savings divided by net income.",
+    "Expense share": "Total expenses divided by net income.",
   },
 };
 
@@ -361,6 +399,107 @@ const MODES = {
     calculate: carComparison,
     render: renderCar,
   },
+  budget: {
+    label: "Budget",
+    blurb:
+      "Enter monthly gross income, estimated taxes, and spending by category. Taxes and savings can be a dollar amount or a percent. Net income and leftover update as you type.",
+    fields: [
+      { name: "grossIncome", label: "Gross income", group: "income", prefix: "$", value: "7000", min: "0", step: "0.01" },
+      {
+        name: "taxMode",
+        label: "Estimated taxes",
+        group: "income",
+        type: "radio",
+        value: "amount",
+        options: [
+          { value: "amount", label: "Dollar amount" },
+          { value: "percent", label: "% of gross" },
+        ],
+      },
+      {
+        name: "estimatedTaxes",
+        label: "Tax amount",
+        group: "income",
+        prefix: "$",
+        value: "1400",
+        min: "0",
+        step: "0.01",
+        when: (values) => budgetTaxMode(values) !== "percent",
+      },
+      {
+        name: "taxRate",
+        label: "Tax rate",
+        group: "income",
+        suffix: "%",
+        value: "20",
+        min: "0",
+        step: "0.01",
+        when: (values) => budgetTaxMode(values) === "percent",
+      },
+      {
+        name: "netIncome",
+        label: "Net income",
+        group: "income",
+        type: "output",
+        prefix: "$",
+        compute: budgetNetIncome,
+      },
+      { name: "electricity", label: "Electricity", group: "utilities", prefix: "$", value: "120", min: "0", step: "0.01" },
+      { name: "gas", label: "Gas", group: "utilities", prefix: "$", value: "45", min: "0", step: "0.01" },
+      { name: "water", label: "Water", group: "utilities", prefix: "$", value: "35", min: "0", step: "0.01" },
+      { name: "cableInternet", label: "Cable / internet", group: "utilities", prefix: "$", value: "80", min: "0", step: "0.01" },
+      { name: "cellphone", label: "Cellphone", group: "utilities", prefix: "$", value: "70", min: "0", step: "0.01" },
+      { name: "healthInsurance", label: "Health insurance", group: "insurance", prefix: "$", value: "120", min: "0", step: "0.01" },
+      { name: "lifeInsurance", label: "Life insurance", group: "insurance", prefix: "$", value: "40", min: "0", step: "0.01" },
+      { name: "vehicleInsurance", label: "Vehicle insurance", group: "insurance", prefix: "$", value: "110", min: "0", step: "0.01" },
+      { name: "otherInsurance", label: "Other insurance", group: "insurance", prefix: "$", value: "25", min: "0", step: "0.01" },
+      { name: "vehicleFuel", label: "Vehicle fuel", group: "living", prefix: "$", value: "180", min: "0", step: "0.01" },
+      { name: "entertainment", label: "Entertainment", group: "living", prefix: "$", value: "150", min: "0", step: "0.01" },
+      { name: "tithe", label: "Tithe", group: "living", prefix: "$", value: "0", min: "0", step: "0.01" },
+      { name: "subscriptions", label: "Subscriptions", group: "living", prefix: "$", value: "45", min: "0", step: "0.01" },
+      { name: "other", label: "Other", group: "living", prefix: "$", value: "200", min: "0", step: "0.01" },
+      { name: "mortgageRent", label: "Mortgage / rent", group: "housing", prefix: "$", value: "1600", min: "0", step: "0.01" },
+      { name: "food", label: "Food", group: "housing", prefix: "$", value: "650", min: "0", step: "0.01" },
+      {
+        name: "savingsMode",
+        label: "Save as",
+        group: "savings",
+        type: "radio",
+        value: "amount",
+        options: [
+          { value: "amount", label: "Dollar amount" },
+          { value: "percent", label: "% of net" },
+        ],
+      },
+      {
+        name: "savingsAmount",
+        label: "Savings amount",
+        group: "savings",
+        prefix: "$",
+        value: "500",
+        min: "0",
+        step: "0.01",
+        when: (values) => budgetSavingsMode(values) !== "percent",
+      },
+      {
+        name: "savingsRate",
+        label: "Savings rate",
+        group: "savings",
+        suffix: "%",
+        value: "10",
+        min: "0",
+        step: "0.01",
+        when: (values) => budgetSavingsMode(values) === "percent",
+      },
+    ],
+    calculate: (input) =>
+      budgetModel({
+        ...input,
+        taxMode: input.taxMode === "percent" ? "percent" : "amount",
+        savingsMode: input.savingsMode === "percent" ? "percent" : "amount",
+      }),
+    render: renderBudget,
+  },
 };
 
 const form = document.querySelector("#calc-form");
@@ -387,8 +526,8 @@ form.addEventListener("input", (event) => {
   if (
     event.target.name === "kind" ||
     event.target.name === "includeCarValue" ||
-    event.target.name === "solveFor" ||
-    event.target.name === "taxMode"
+    event.target.name === "taxMode" ||
+    event.target.name === "savingsMode"
   ) {
     const name = event.target.name;
     renderForm(MODES[state.mode]);
@@ -442,6 +581,12 @@ const FIELD_GROUPS = {
   expensive: "More expensive car",
   card: "Card",
   cardpay: "Extra payments",
+  income: "Income",
+  insurance: "Insurance",
+  housing: "Housing & food",
+  utilities: "Utilities",
+  living: "Everyday",
+  savings: "Savings",
 };
 
 selectMode(state.mode, { keepStored: true });
@@ -465,7 +610,7 @@ function selectMode(mode, { keepStored = false } = {}) {
     .querySelector(".app")
     ?.classList.toggle(
       "wide",
-      mode === "cars" || mode === "loans" || mode === "creditcards" || mode === "stocks"
+      mode === "cars" || mode === "loans" || mode === "creditcards" || mode === "stocks" || mode === "budget"
     );
   renderForm(config);
   calculate();
@@ -507,6 +652,7 @@ function renderForm(config) {
   }
 
   const groups = [...new Set(visible.map((field) => field.group).filter(Boolean))];
+  const layout = groups.length > 2 ? "sections" : "split";
   const columns = groups
     .map((group) => {
       const body = visible
@@ -521,7 +667,7 @@ function renderForm(config) {
   const shared = sharedFields.length
     ? `<div class="fields shared">${sharedFields.map((field) => renderField(field, values)).join("")}</div>`
     : "";
-  form.innerHTML = `<div class="split">${columns}</div>${shared}${actions}`;
+  form.innerHTML = `<div class="${layout}">${columns}</div>${shared}${actions}`;
   updateOutputFields(values);
 }
 
@@ -537,10 +683,11 @@ function renderField(field, values) {
     const prefix = field.prefix ? `<span class="affix">${field.prefix}</span>` : "";
     const suffix = field.suffix ? `<span class="affix">${field.suffix}</span>` : "";
     const sources =
-      field.name === "requiredGross"
-        ? "field-targetLeftover field-estimatedTaxes field-taxRate field-otherWithholding field-otherIncome field-housing field-food field-transport field-utilities field-insurance field-debt field-other"
-        : "field-grossPay field-requiredGross field-estimatedTaxes field-taxRate field-otherWithholding field-otherIncome field-targetLeftover field-housing field-food field-transport field-utilities field-insurance field-debt field-other";
-    return `<div class="field"><div class="label-line"><span id="${id}">${label}</span>${mark}</div><div class="control output" aria-labelledby="${id}">${prefix}<output data-output="${field.name}" for="${sources}">${escapeAttr(shown)}</output>${suffix}</div></div>`;
+      field.name === "netIncome"
+        ? "field-grossIncome field-estimatedTaxes field-taxRate"
+        : "";
+    const forAttr = sources ? ` for="${sources}"` : "";
+    return `<div class="field"><div class="label-line"><span id="${id}">${label}</span>${mark}</div><div class="control output" aria-labelledby="${id}">${prefix}<output data-output="${field.name}"${forAttr}>${escapeAttr(shown)}</output>${suffix}</div></div>`;
   }
   if (field.type === "checkbox") {
     const checked = value === true || value === "true" ? "checked" : "";
@@ -576,6 +723,29 @@ function renderField(field, values) {
   const type = grouped ? "text" : "number";
   const group = grouped ? `data-group="true"` : "";
   return `<div class="field"><div class="label-line"><label for="${id}">${label}</label>${mark}</div><div class="control">${prefix}<input id="${id}" name="${field.name}" type="${type}" inputmode="decimal" value="${escapeAttr(value)}" ${min} ${step} ${group} required />${suffix}</div></div>`;
+}
+
+function budgetTaxMode(values) {
+  return values?.taxMode === "percent" ? "percent" : "amount";
+}
+
+function budgetSavingsMode(values) {
+  return values?.savingsMode === "percent" ? "percent" : "amount";
+}
+
+function budgetTaxAmount(values, gross) {
+  if (budgetTaxMode(values) === "percent") {
+    const rate = parseNumber(values?.taxRate);
+    return Number.isFinite(rate) && Number.isFinite(gross) ? gross * (rate / 100) : NaN;
+  }
+  return parseNumber(values?.estimatedTaxes);
+}
+
+function budgetNetIncome(values) {
+  const gross = parseNumber(values?.grossIncome);
+  const taxes = budgetTaxAmount(values, gross);
+  if (![gross, taxes].every(Number.isFinite)) return null;
+  return gross - taxes;
 }
 
 function withFieldDefaults(values) {
@@ -941,6 +1111,60 @@ function formatDisplayDate(iso) {
 function formatYears(years) {
   const text = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(years);
   return `${text} ${years === 1 ? "year" : "years"}`;
+}
+
+function renderBudget(output) {
+  const leftoverLabel = output.shortfall ? "Shortfall" : "Leftover";
+  const paySummary = [
+    stat("Gross income", money.format(output.grossIncome)),
+    stat("Estimated taxes", money.format(output.estimatedTaxes)),
+    output.taxRate == null ? null : stat("Tax rate", percent.format(output.taxRate)),
+    stat("Net income", money.format(output.netIncome), false, null, "Net income"),
+  ].filter(Boolean);
+  const budgetSummary = [
+    stat("Total expenses", money.format(output.expenses)),
+    stat("Savings", money.format(output.savings)),
+    stat("Savings rate", output.savingsShare == null ? "—" : percent.format(output.savingsShare), false, output.savings >= 0),
+    stat("Expense share", output.expenseShare == null ? "—" : percent.format(output.expenseShare)),
+  ];
+  const taxPhrase =
+    output.taxMode === "percent" && output.taxRate != null
+      ? `${money.format(output.estimatedTaxes)} in taxes (${percent.format(output.taxRate)} of gross)`
+      : `${money.format(output.estimatedTaxes)} in taxes`;
+  const savingsPhrase =
+    output.savingsMode === "percent" && output.savingsRate != null
+      ? `${money.format(output.savings)} in savings (${percent.format(output.savingsRate)} of net)`
+      : `${money.format(output.savings)} in savings`;
+
+  return [
+    stat(leftoverLabel, money.format(Math.abs(output.leftover)), true, !output.shortfall),
+    `<div class="stat-row pairs">${paySummary.join("")}</div>`,
+    `<div class="stat-row pairs">${budgetSummary.join("")}</div>`,
+    note(
+      `Net income is ${money.format(output.netIncome)} after ${taxPhrase}. Expenses total ${money.format(output.expenses)}, with ${savingsPhrase}.`
+    ),
+    budgetBreakdown(output),
+  ].join("");
+}
+
+function budgetBreakdown(output) {
+  if (!output.categories.length) return "";
+  const max = Math.max(...output.categories.map((category) => category.amount), 0.01);
+  const rows = output.categories
+    .map((category) => {
+      const width = Math.max(0, (category.amount / max) * 100);
+      const share = category.shareOfIncome == null ? "—" : percent.format(category.shareOfIncome);
+      const detail =
+        category.items?.length && category.amount > 0
+          ? `<ul class="budget-sub">${category.items
+              .filter((item) => item.amount > 0)
+              .map((item) => `<li><span>${escapeAttr(item.label)}</span><strong>${money.format(item.amount)}</strong></li>`)
+              .join("")}</ul>`
+          : "";
+      return `<div class="budget-row"><div class="budget-meta"><span>${escapeAttr(category.label)}</span><strong>${money.format(category.amount)}</strong><span>${share} of net</span></div><div class="budget-track" aria-hidden="true"><span class="budget-fill" style="width:${width.toFixed(1)}%"></span></div>${detail}</div>`;
+    })
+    .join("");
+  return `<section class="budget-breakdown"><h2>Expense breakdown</h2>${rows}</section>`;
 }
 
 function renderCar(output) {

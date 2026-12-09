@@ -319,6 +319,172 @@ export function loanSummary({
   };
 }
 
+export function budgetModel({
+  grossIncome,
+  taxMode = "amount",
+  estimatedTaxes = 0,
+  taxRate = 0,
+  healthInsurance = 0,
+  lifeInsurance = 0,
+  vehicleInsurance = 0,
+  otherInsurance = 0,
+  mortgageRent = 0,
+  food = 0,
+  electricity = 0,
+  gas = 0,
+  water = 0,
+  cableInternet = 0,
+  cellphone = 0,
+  vehicleFuel = 0,
+  entertainment = 0,
+  tithe = 0,
+  subscriptions = 0,
+  other = 0,
+  savingsMode = "amount",
+  savingsAmount = 0,
+  savingsRate = 0,
+}) {
+  const useTaxPercent = taxMode === "percent";
+  const useSavingsPercent = savingsMode === "percent";
+  const amounts = {
+    grossIncome,
+    healthInsurance,
+    lifeInsurance,
+    vehicleInsurance,
+    otherInsurance,
+    mortgageRent,
+    food,
+    electricity,
+    gas,
+    water,
+    cableInternet,
+    cellphone,
+    vehicleFuel,
+    entertainment,
+    tithe,
+    subscriptions,
+    other,
+  };
+  if (useTaxPercent) amounts.taxRate = taxRate;
+  else amounts.estimatedTaxes = estimatedTaxes;
+  if (useSavingsPercent) amounts.savingsRate = savingsRate;
+  else amounts.savingsAmount = savingsAmount;
+
+  for (const [name, amount] of Object.entries(amounts)) {
+    if (!Number.isFinite(amount) || amount < 0) {
+      throw new Error(`Enter a ${budgetFieldLabel(name)} of zero or more.`);
+    }
+  }
+  if (useTaxPercent && taxRate >= 1) {
+    throw new Error("Tax percent must be below 100%.");
+  }
+  if (useSavingsPercent && savingsRate > 1) {
+    throw new Error("Savings percent can't be more than 100%.");
+  }
+
+  const taxAmount = useTaxPercent ? grossIncome * taxRate : estimatedTaxes;
+  if (taxAmount - grossIncome > 0.001) {
+    throw new Error("Estimated taxes can't be more than gross income.");
+  }
+
+  const netIncome = grossIncome - taxAmount;
+  const insurance = healthInsurance + lifeInsurance + vehicleInsurance + otherInsurance;
+  const utilities = electricity + gas + water + cableInternet + cellphone;
+  const categories = [
+    {
+      key: "insurance",
+      label: "Insurance",
+      amount: insurance,
+      items: [
+        { key: "healthInsurance", label: "Health", amount: healthInsurance },
+        { key: "lifeInsurance", label: "Life", amount: lifeInsurance },
+        { key: "vehicleInsurance", label: "Vehicle", amount: vehicleInsurance },
+        { key: "otherInsurance", label: "Other insurance", amount: otherInsurance },
+      ],
+    },
+    { key: "mortgageRent", label: "Mortgage / rent", amount: mortgageRent },
+    { key: "food", label: "Food", amount: food },
+    {
+      key: "utilities",
+      label: "Utilities",
+      amount: utilities,
+      items: [
+        { key: "electricity", label: "Electricity", amount: electricity },
+        { key: "gas", label: "Gas", amount: gas },
+        { key: "water", label: "Water", amount: water },
+        { key: "cableInternet", label: "Cable / internet", amount: cableInternet },
+        { key: "cellphone", label: "Cellphone", amount: cellphone },
+      ],
+    },
+    { key: "vehicleFuel", label: "Vehicle fuel", amount: vehicleFuel },
+    { key: "entertainment", label: "Entertainment", amount: entertainment },
+    { key: "tithe", label: "Tithe", amount: tithe },
+    { key: "subscriptions", label: "Subscriptions", amount: subscriptions },
+    { key: "other", label: "Other", amount: other },
+  ];
+  const expenses = categories.reduce((sum, category) => sum + category.amount, 0);
+  const savings = useSavingsPercent ? netIncome * savingsRate : savingsAmount;
+  if (useSavingsPercent && !Number.isFinite(savings)) {
+    throw new Error("Enter a savings percent of zero or more.");
+  }
+  const leftover = netIncome - expenses - savings;
+  const expenseShare = netIncome > 0 ? expenses / netIncome : null;
+  const savingsShare = netIncome > 0 ? savings / netIncome : null;
+  const effectiveTaxRate = useTaxPercent ? taxRate : grossIncome > 0 ? taxAmount / grossIncome : null;
+  const breakdown = categories.map((category) => ({
+    ...category,
+    shareOfIncome: netIncome > 0 ? category.amount / netIncome : null,
+    shareOfExpenses: expenses > 0 ? category.amount / expenses : null,
+  }));
+
+  return {
+    taxMode: useTaxPercent ? "percent" : "amount",
+    savingsMode: useSavingsPercent ? "percent" : "amount",
+    grossIncome,
+    estimatedTaxes: taxAmount,
+    taxRate: effectiveTaxRate,
+    netIncome,
+    insurance,
+    utilities,
+    expenses,
+    savings,
+    savingsRate: useSavingsPercent ? savingsRate : savingsShare,
+    leftover,
+    expenseShare,
+    savingsShare,
+    categories: breakdown,
+    shortfall: leftover < -0.004,
+  };
+}
+
+function budgetFieldLabel(name) {
+  return (
+    {
+      grossIncome: "gross income",
+      estimatedTaxes: "estimated taxes amount",
+      taxRate: "tax percent",
+      healthInsurance: "health insurance amount",
+      lifeInsurance: "life insurance amount",
+      vehicleInsurance: "vehicle insurance amount",
+      otherInsurance: "other insurance amount",
+      mortgageRent: "mortgage or rent amount",
+      food: "food amount",
+      electricity: "electricity amount",
+      gas: "gas amount",
+      water: "water amount",
+      cableInternet: "cable or internet amount",
+      cellphone: "cellphone amount",
+      vehicleFuel: "vehicle fuel amount",
+      entertainment: "entertainment amount",
+      tithe: "tithe amount",
+      subscriptions: "subscriptions amount",
+      other: "other expenses amount",
+      savingsAmount: "savings amount",
+      savingsRate: "savings percent",
+    }[name] || "amount"
+  );
+}
+
 const CARD_MONTHS = 600;
 
 export function creditCardSummary({
