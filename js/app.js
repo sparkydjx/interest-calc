@@ -720,8 +720,6 @@ const FIELD_GROUPS = {
   savings: "Savings",
 };
 
-// Must be initialized before selectMode() runs: Solve for gross renders an output
-// field that totals these expenses during the first paint.
 const BUDGET_EXPENSE_FIELDS = [
   "healthInsurance",
   "lifeInsurance",
@@ -741,8 +739,6 @@ const BUDGET_EXPENSE_FIELDS = [
   "subscriptions",
   "other",
 ];
-
-selectMode(state.mode, { keepStored: true });
 
 function selectMode(mode, { keepStored = false } = {}) {
   if (!MODES[mode]) mode = "stocks";
@@ -2125,3 +2121,5 @@ function escapeAttr(value) {
 }
 
 setupHelp();
+// Run after all module consts are initialized so Budget's first paint cannot hit a TDZ.
+selectMode(state.mode, { keepStored: true });
