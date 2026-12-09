@@ -4,6 +4,7 @@ import {
   budgetModel,
   carComparison,
   creditCardSummary,
+  hourlyPayModel,
   loanSummary,
   requiredGrossIncome,
   stockGrowth,
@@ -605,6 +606,25 @@ form.addEventListener("input", (event) => {
   }
   state.values[state.mode] = { ...(state.values[state.mode] || {}), ...readForm() };
   saveState();
+  if (isHourlyPayField(event.target.name)) {
+    const hourlyOpen = form.querySelector("details.hourly-pay")?.open === true;
+    const payOpen = form.querySelector("details.pay-breakdown")?.open === true;
+    state.values[state.mode] = {
+      ...(state.values[state.mode] || {}),
+      ...readHourlyPayForm(),
+      hourlyModelOpen: hourlyOpen,
+      grossBreakdownOpen: payOpen,
+    };
+    saveState();
+    if (event.target.name === "hourlySolveFor") {
+      renderForm(MODES[state.mode]);
+      form.querySelector(`[name="hourlySolveFor"]:checked`)?.focus();
+    } else {
+      updateOutputFields(state.values[state.mode]);
+    }
+    calculate();
+    return;
+  }
   if (
     event.target.name === "kind" ||
     event.target.name === "includeCarValue" ||
@@ -614,6 +634,12 @@ form.addEventListener("input", (event) => {
     event.target.name === "savingsMode"
   ) {
     const name = event.target.name;
+    state.values[state.mode] = {
+      ...(state.values[state.mode] || {}),
+      hourlyModelOpen: form.querySelector("details.hourly-pay")?.open === true,
+      grossBreakdownOpen: form.querySelector("details.pay-breakdown")?.open === true,
+    };
+    saveState();
     renderForm(MODES[state.mode]);
     (form.querySelector(`[name="${name}"]:checked`) || form.querySelector(`[name="${name}"]`))?.focus();
   } else {
@@ -623,12 +649,22 @@ form.addEventListener("input", (event) => {
 });
 
 form.addEventListener("toggle", (event) => {
-  if (!(event.target instanceof HTMLDetailsElement) || !event.target.classList.contains("pay-breakdown")) return;
-  state.values[state.mode] = {
-    ...(state.values[state.mode] || {}),
-    grossBreakdownOpen: event.target.open,
-  };
-  saveState();
+  if (!(event.target instanceof HTMLDetailsElement) || !event.target.isConnected) return;
+  if (event.target.classList.contains("pay-breakdown")) {
+    state.values[state.mode] = {
+      ...(state.values[state.mode] || {}),
+      grossBreakdownOpen: event.target.open,
+    };
+    saveState();
+    return;
+  }
+  if (event.target.classList.contains("hourly-pay")) {
+    state.values[state.mode] = {
+      ...(state.values[state.mode] || {}),
+      hourlyModelOpen: event.target.open,
+    };
+    saveState();
+  }
 });
 
 form.addEventListener("submit", (event) => {
@@ -839,6 +875,7 @@ function renderField(field, values) {
   }
   if (field.name === "grossIncome" || field.name === "requiredGross") {
     html += renderGrossPayBreakdown(values);
+    html += renderHourlyPayModel(values);
   }
   return html;
 }
@@ -972,6 +1009,136 @@ function renderGrossPayBreakdown(values) {
   return `<details class="pay-breakdown"${open ? " open" : ""}><summary>Pay period details</summary><ul class="pay-breakdown-list">${rows}</ul></details>`;
 }
 
+const HOURLY_SOLVE_OPTIONS = [
+  { value: "weekly", label: "Weekly pay" },
+  { value: "rate", label: "Hourly rate" },
+  { value: "hours", label: "Regular hours" },
+  { value: "overtime", label: "Overtime hours" },
+];
+
+function isHourlyPayField(name) {
+  return (
+    name === "hourlySolveFor" ||
+    name === "hourlyRate" ||
+    name === "hourlyRegularHours" ||
+    name === "hourlyOvertimeHours" ||
+    name === "hourlyWeeklyPay"
+  );
+}
+
+function hourlySolveFor(values) {
+  const choice = values?.hourlySolveFor;
+  return choice === "rate" || choice === "hours" || choice === "overtime" || choice === "weekly" ? choice : "weekly";
+}
+
+function defaultHourlyWeeklyPay(values) {
+  const monthly = budgetMonthlyGross(withFieldDefaults(values));
+  return Number.isFinite(monthly) ? monthly * (12 / 52) : 0;
+}
+
+function hourlyPayValues(values) {
+  const merged = { ...(values || {}) };
+  if (merged.hourlySolveFor == null || merged.hourlySolveFor === "") merged.hourlySolveFor = "weekly";
+  if (merged.hourlyRate == null || merged.hourlyRate === "") merged.hourlyRate = "20";
+  if (merged.hourlyRegularHours == null || merged.hourlyRegularHours === "") merged.hourlyRegularHours = "40";
+  if (merged.hourlyOvertimeHours == null || merged.hourlyOvertimeHours === "") merged.hourlyOvertimeHours = "0";
+  if (merged.hourlyWeeklyPay == null || merged.hourlyWeeklyPay === "") {
+    merged.hourlyWeeklyPay = formatMoneyInput(defaultHourlyWeeklyPay(merged));
+  }
+  return merged;
+}
+
+function computeHourlyPayModel(values) {
+  const merged = hourlyPayValues(values);
+  const target = hourlySolveFor(merged);
+  try {
+    return hourlyPayModel({
+      solveFor: target,
+      hourlyRate: parseNumber(merged.hourlyRate),
+      regularHours: parseNumber(merged.hourlyRegularHours),
+      overtimeHours: parseNumber(merged.hourlyOvertimeHours),
+      weeklyPay: parseNumber(merged.hourlyWeeklyPay),
+    });
+  } catch (err) {
+    return { error: err.message || "Check the hourly pay numbers." };
+  }
+}
+
+function readHourlyPayForm() {
+  const data = new FormData(form);
+  const values = {};
+  for (const name of ["hourlySolveFor", "hourlyRate", "hourlyRegularHours", "hourlyOvertimeHours", "hourlyWeeklyPay"]) {
+    if (!form.elements[name]) continue;
+    values[name] = data.get(name) ?? "";
+  }
+  return values;
+}
+
+function renderHourlyMoneyField({ name, label, value, solved }) {
+  const id = `field-${name}`;
+  const shown = Number.isFinite(value) ? formatGrouped(formatMoneyInput(value)) : formatGrouped(value ?? "");
+  if (solved) {
+    const text = Number.isFinite(value) ? formatGrouped(formatMoneyInput(value)) : "—";
+    return `<div class="field compact"><div class="label-line"><span id="${id}">${label}</span></div><div class="control output"><span class="affix">$</span><output data-hourly-output="${name}">${escapeAttr(text)}</output></div></div>`;
+  }
+  return `<div class="field compact"><div class="label-line"><label for="${id}">${label}</label></div><div class="control"><span class="affix">$</span><input id="${id}" name="${name}" type="text" inputmode="decimal" value="${escapeAttr(shown)}" min="0" step="0.01" data-group="true" required /></div></div>`;
+}
+
+function renderHourlyHoursField({ name, label, value, solved, max }) {
+  const id = `field-${name}`;
+  const shown = Number.isFinite(value) ? formatMoneyInput(value) : String(value ?? "");
+  if (solved) {
+    const text = Number.isFinite(value) ? formatMoneyInput(value) : "—";
+    return `<div class="field compact"><div class="label-line"><span id="${id}">${label}</span></div><div class="control output"><output data-hourly-output="${name}">${escapeAttr(text)}</output><span class="affix">hrs</span></div></div>`;
+  }
+  const maxAttr = max != null ? `max="${max}"` : "";
+  return `<div class="field compact"><div class="label-line"><label for="${id}">${label}</label></div><div class="control"><input id="${id}" name="${name}" type="number" inputmode="decimal" value="${escapeAttr(shown)}" min="0" ${maxAttr} step="0.01" required /><span class="affix">hrs</span></div></div>`;
+}
+
+function renderHourlyPayModel(values) {
+  const open = values?.hourlyModelOpen === true || values?.hourlyModelOpen === "true";
+  const merged = hourlyPayValues(values);
+  const target = hourlySolveFor(merged);
+  const model = computeHourlyPayModel(merged);
+  const rateValue = target === "rate" ? model.hourlyRate : parseNumber(merged.hourlyRate);
+  const hoursValue = target === "hours" ? model.regularHours : parseNumber(merged.hourlyRegularHours);
+  const overtimeValue = target === "overtime" ? model.overtimeHours : parseNumber(merged.hourlyOvertimeHours);
+  const weeklyValue = target === "weekly" ? model.weeklyPay : parseNumber(merged.hourlyWeeklyPay);
+
+  const radios = HOURLY_SOLVE_OPTIONS.map((option) => {
+    const checked = target === option.value ? "checked" : "";
+    return `<label><input type="radio" name="hourlySolveFor" value="${option.value}" ${checked} /><span>${option.label}</span></label>`;
+  }).join("");
+
+  const error = model.error
+    ? `<p class="hourly-pay-error" data-hourly-error>${escapeAttr(model.error)}</p>`
+    : `<p class="hourly-pay-error" data-hourly-error hidden></p>`;
+
+  const summary = model.error
+    ? ""
+    : `<ul class="pay-breakdown-list hourly-pay-summary">
+        <li><span>Regular pay</span><strong data-hourly-summary="regularPay">${money.format(model.regularPay)}</strong></li>
+        <li><span>Overtime pay (1.5×)</span><strong data-hourly-summary="overtimePay">${money.format(model.overtimePay)}</strong></li>
+        <li><span>Monthly equivalent</span><strong data-hourly-summary="monthly">${money.format(model.monthlyEquivalent)}</strong></li>
+      </ul>`;
+
+  return `<details class="hourly-pay"${open ? " open" : ""}>
+    <summary>Hourly pay model</summary>
+    <div class="hourly-pay-body">
+      <fieldset class="choices compact">
+        <legend>Solve for</legend>
+        <div class="choice-row choice-row-wrap">${radios}</div>
+      </fieldset>
+      ${renderHourlyMoneyField({ name: "hourlyRate", label: "Hourly rate", value: Number.isFinite(rateValue) ? rateValue : merged.hourlyRate, solved: target === "rate" })}
+      ${renderHourlyHoursField({ name: "hourlyRegularHours", label: "Regular hours / week", value: Number.isFinite(hoursValue) ? hoursValue : merged.hourlyRegularHours, solved: target === "hours", max: 40 })}
+      ${renderHourlyHoursField({ name: "hourlyOvertimeHours", label: "Overtime hours / week", value: Number.isFinite(overtimeValue) ? overtimeValue : merged.hourlyOvertimeHours, solved: target === "overtime" })}
+      ${renderHourlyMoneyField({ name: "hourlyWeeklyPay", label: "Weekly pay", value: Number.isFinite(weeklyValue) ? weeklyValue : merged.hourlyWeeklyPay, solved: target === "weekly" })}
+      ${error}
+      ${summary}
+    </div>
+  </details>`;
+}
+
 function withFieldDefaults(values) {
   const merged = { ...(values || {}) };
   for (const field of MODES[state.mode].fields) {
@@ -1001,6 +1168,7 @@ function updateOutputFields(values) {
     output.textContent = Number.isFinite(amount) ? formatGrouped(formatMoneyInput(amount)) : "—";
   }
   updateGrossPayBreakdown(resolved);
+  updateHourlyPayModel(resolved);
 }
 
 function updateGrossPayBreakdown(values) {
@@ -1015,6 +1183,60 @@ function updateGrossPayBreakdown(values) {
     const output = form.querySelector(`[data-gross-breakdown="${key}"]`);
     if (!output) continue;
     output.textContent = Number.isFinite(amount) ? money.format(amount) : "—";
+  }
+}
+
+function updateHourlyPayModel(values) {
+  if (!form.querySelector(".hourly-pay")) return;
+  const merged = {
+    ...hourlyPayValues(values),
+    ...readHourlyPayForm(),
+  };
+  const target = hourlySolveFor(merged);
+  const model = computeHourlyPayModel(merged);
+  const error = form.querySelector("[data-hourly-error]");
+  if (error) {
+    if (model.error) {
+      error.hidden = false;
+      error.textContent = model.error;
+    } else {
+      error.hidden = true;
+      error.textContent = "";
+    }
+  }
+
+  const solvedValues = {
+    hourlyRate: model.hourlyRate,
+    hourlyRegularHours: model.regularHours,
+    hourlyOvertimeHours: model.overtimeHours,
+    hourlyWeeklyPay: model.weeklyPay,
+  };
+  const solvedName =
+    target === "rate"
+      ? "hourlyRate"
+      : target === "hours"
+        ? "hourlyRegularHours"
+        : target === "overtime"
+          ? "hourlyOvertimeHours"
+          : "hourlyWeeklyPay";
+  const output = form.querySelector(`[data-hourly-output="${solvedName}"]`);
+  if (output && !model.error) {
+    const amount = solvedValues[solvedName];
+    output.textContent =
+      solvedName === "hourlyRegularHours" || solvedName === "hourlyOvertimeHours"
+        ? formatMoneyInput(amount)
+        : formatGrouped(formatMoneyInput(amount));
+  }
+
+  const summary = {
+    regularPay: model.regularPay,
+    overtimePay: model.overtimePay,
+    monthly: model.monthlyEquivalent,
+  };
+  for (const [key, amount] of Object.entries(summary)) {
+    const el = form.querySelector(`[data-hourly-summary="${key}"]`);
+    if (!el) continue;
+    el.textContent = !model.error && Number.isFinite(amount) ? money.format(amount) : "—";
   }
 }
 
