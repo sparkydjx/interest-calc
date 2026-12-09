@@ -354,6 +354,10 @@ main {
   background: #fff;
 }
 
+.choice-row:has(> :nth-child(3)) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .choice-row label {
   position: relative;
   display: block;
