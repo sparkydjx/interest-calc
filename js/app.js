@@ -622,6 +622,15 @@ form.addEventListener("input", (event) => {
   calculate();
 });
 
+form.addEventListener("toggle", (event) => {
+  if (!(event.target instanceof HTMLDetailsElement) || !event.target.classList.contains("pay-breakdown")) return;
+  state.values[state.mode] = {
+    ...(state.values[state.mode] || {}),
+    grossBreakdownOpen: event.target.open,
+  };
+  saveState();
+});
+
 form.addEventListener("submit", (event) => {
   event.preventDefault();
   calculate();
@@ -782,6 +791,7 @@ function renderField(field, values) {
   const label = fieldLabel(field, values);
   const mark = helpButton(fieldHelpKey(field, values));
   const id = `field-${field.name}`;
+  let html = "";
   if (field.type === "output") {
     const amount = typeof field.compute === "function" ? field.compute(withFieldDefaults(values)) : null;
     const shown = Number.isFinite(amount) ? formatGrouped(formatMoneyInput(amount)) : "—";
@@ -794,42 +804,43 @@ function renderField(field, values) {
           ? "field-grossIncome field-requiredGross field-estimatedTaxes field-taxRate field-targetLeftover field-savingsAmount field-savingsRate field-healthInsurance field-lifeInsurance field-vehicleInsurance field-otherInsurance field-mortgageRent field-food field-electricity field-gas field-water field-cableInternet field-cellphone field-vehicleFuel field-entertainment field-tithe field-titheRate field-subscriptions field-other"
           : "";
     const forAttr = sources ? ` for="${sources}"` : "";
-    return `<div class="field"><div class="label-line"><span id="${id}">${label}</span>${mark}</div><div class="control output" aria-labelledby="${id}">${prefix}<output data-output="${field.name}"${forAttr}>${escapeAttr(shown)}</output>${suffix}</div></div>`;
-  }
-  if (field.type === "checkbox") {
+    html = `<div class="field"><div class="label-line"><span id="${id}">${label}</span>${mark}</div><div class="control output" aria-labelledby="${id}">${prefix}<output data-output="${field.name}"${forAttr}>${escapeAttr(shown)}</output>${suffix}</div></div>`;
+  } else if (field.type === "checkbox") {
     const checked = value === true || value === "true" ? "checked" : "";
     const section = field.divide ? " section-break" : "";
-    return `<div class="check-row${section}"><label class="check"><input type="checkbox" name="${field.name}" ${checked} /><span>${label}</span></label>${mark}</div>`;
-  }
-  if (field.type === "radio") {
+    html = `<div class="check-row${section}"><label class="check"><input type="checkbox" name="${field.name}" ${checked} /><span>${label}</span></label>${mark}</div>`;
+  } else if (field.type === "radio") {
     const radios = field.options
       .map((option) => {
         const checked = String(value) === option.value ? "checked" : "";
         return `<label><input type="radio" name="${field.name}" value="${option.value}" ${checked} /><span>${option.label}</span></label>`;
       })
       .join("");
-    return `<fieldset class="choices"><legend>${label}${mark}</legend><div class="choice-row">${radios}</div></fieldset>`;
-  }
-  if (field.type === "date") {
-    return `<div class="field"><div class="label-line"><label for="${id}">${label}</label>${mark}</div><div class="control"><input id="${id}" name="${field.name}" type="date" value="${escapeAttr(value)}" /></div></div>`;
-  }
-  if (field.type === "select") {
+    html = `<fieldset class="choices"><legend>${label}${mark}</legend><div class="choice-row">${radios}</div></fieldset>`;
+  } else if (field.type === "date") {
+    html = `<div class="field"><div class="label-line"><label for="${id}">${label}</label>${mark}</div><div class="control"><input id="${id}" name="${field.name}" type="date" value="${escapeAttr(value)}" /></div></div>`;
+  } else if (field.type === "select") {
     const options = field.options
       .map((option) => {
         const selected = String(value) === option.value ? "selected" : "";
         return `<option value="${option.value}" ${selected}>${option.label}</option>`;
       })
       .join("");
-    return `<div class="field"><div class="label-line"><label for="${id}">${label}</label>${mark}</div><div class="control"><select id="${id}" name="${field.name}">${options}</select></div></div>`;
+    html = `<div class="field"><div class="label-line"><label for="${id}">${label}</label>${mark}</div><div class="control"><select id="${id}" name="${field.name}">${options}</select></div></div>`;
+  } else {
+    const prefix = field.prefix ? `<span class="affix">${field.prefix}</span>` : "";
+    const suffix = field.suffix ? `<span class="affix">${field.suffix}</span>` : "";
+    const min = field.min != null ? `min="${field.min}"` : "";
+    const step = field.step ? `step="${field.step}"` : "step=\"any\"";
+    const grouped = field.prefix === "$";
+    const type = grouped ? "text" : "number";
+    const group = grouped ? `data-group="true"` : "";
+    html = `<div class="field"><div class="label-line"><label for="${id}">${label}</label>${mark}</div><div class="control">${prefix}<input id="${id}" name="${field.name}" type="${type}" inputmode="decimal" value="${escapeAttr(value)}" ${min} ${step} ${group} required />${suffix}</div></div>`;
   }
-  const prefix = field.prefix ? `<span class="affix">${field.prefix}</span>` : "";
-  const suffix = field.suffix ? `<span class="affix">${field.suffix}</span>` : "";
-  const min = field.min != null ? `min="${field.min}"` : "";
-  const step = field.step ? `step="${field.step}"` : "step=\"any\"";
-  const grouped = field.prefix === "$";
-  const type = grouped ? "text" : "number";
-  const group = grouped ? `data-group="true"` : "";
-  return `<div class="field"><div class="label-line"><label for="${id}">${label}</label>${mark}</div><div class="control">${prefix}<input id="${id}" name="${field.name}" type="${type}" inputmode="decimal" value="${escapeAttr(value)}" ${min} ${step} ${group} required />${suffix}</div></div>`;
+  if (field.name === "grossIncome" || field.name === "requiredGross") {
+    html += renderGrossPayBreakdown(values);
+  }
+  return html;
 }
 
 function budgetSolveFor(values) {
@@ -917,11 +928,48 @@ function budgetTaxAmount(values, gross) {
 }
 
 function budgetNetIncome(values) {
-  const gross =
-    budgetSolveFor(values) === "gross" ? budgetRequiredGross(values) : parseNumber(values?.grossIncome);
+  const gross = budgetMonthlyGross(values);
   const taxes = budgetTaxAmount(values, gross);
   if (![gross, taxes].every(Number.isFinite)) return null;
   return gross - taxes;
+}
+
+function budgetMonthlyGross(values) {
+  return budgetSolveFor(values) === "gross" ? budgetRequiredGross(values) : parseNumber(values?.grossIncome);
+}
+
+function budgetGrossPayBreakdown(monthly) {
+  if (!Number.isFinite(monthly)) return null;
+  const annual = monthly * 12;
+  return {
+    annual,
+    pay26: annual / 26,
+    pay24: annual / 24,
+    hourly: annual / (40 * 52),
+  };
+}
+
+function renderGrossPayBreakdown(values) {
+  const open = values?.grossBreakdownOpen === true || values?.grossBreakdownOpen === "true";
+  const breakdown = budgetGrossPayBreakdown(budgetMonthlyGross(withFieldDefaults(values)));
+  const row = (key, label, amount) => {
+    const shown = Number.isFinite(amount) ? money.format(amount) : "—";
+    return `<li><span>${label}</span><strong data-gross-breakdown="${key}">${shown}</strong></li>`;
+  };
+  const rows = breakdown
+    ? [
+        row("annual", "Annual income", breakdown.annual),
+        row("pay26", "26-pay calendar", breakdown.pay26),
+        row("pay24", "24-pay calendar", breakdown.pay24),
+        row("hourly", "Hourly (40 hrs/week)", breakdown.hourly),
+      ].join("")
+    : [
+        row("annual", "Annual income", NaN),
+        row("pay26", "26-pay calendar", NaN),
+        row("pay24", "24-pay calendar", NaN),
+        row("hourly", "Hourly (40 hrs/week)", NaN),
+      ].join("");
+  return `<details class="pay-breakdown"${open ? " open" : ""}><summary>Pay period details</summary><ul class="pay-breakdown-list">${rows}</ul></details>`;
 }
 
 function withFieldDefaults(values) {
@@ -951,6 +999,22 @@ function updateOutputFields(values) {
     if (!output) continue;
     const amount = field.compute(resolved);
     output.textContent = Number.isFinite(amount) ? formatGrouped(formatMoneyInput(amount)) : "—";
+  }
+  updateGrossPayBreakdown(resolved);
+}
+
+function updateGrossPayBreakdown(values) {
+  const breakdown = budgetGrossPayBreakdown(budgetMonthlyGross(values));
+  const amounts = {
+    annual: breakdown?.annual,
+    pay26: breakdown?.pay26,
+    pay24: breakdown?.pay24,
+    hourly: breakdown?.hourly,
+  };
+  for (const [key, amount] of Object.entries(amounts)) {
+    const output = form.querySelector(`[data-gross-breakdown="${key}"]`);
+    if (!output) continue;
+    output.textContent = Number.isFinite(amount) ? money.format(amount) : "—";
   }
 }
 
