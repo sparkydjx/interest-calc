@@ -1,11 +1,9 @@
 import {
   annuityValues,
   bondPrice,
-  budgetModel,
   carComparison,
   creditCardSummary,
   loanSummary,
-  requiredGrossPay,
   stockGrowth,
 } from "./calc.js";
 
@@ -141,45 +139,6 @@ const HELP = {
     "Investment account": "Money invested because you bought the cheaper car. The car itself is not included.",
     "Interest paid": "Interest charged on the loan payments that fall inside the comparison.",
     "Still owed": "The loan balance left when the comparison ends.",
-  },
-  budget: {
-    solveFor:
-      "Enter gross starts from paycheck gross and finds leftover. Solve for gross back-solves the gross pay needed for your expenses, withholdings, and a target leftover.",
-    grossPay: "Your monthly pay before taxes and paycheck deductions.",
-    requiredGross: "The monthly gross pay that hits your target leftover after estimated taxes, other withholdings, other income, and expenses.",
-    targetLeftover:
-      "How much you want left each month after expenses. Use 0 to break even. A negative amount plans for a shortfall.",
-    taxMode: "Choose whether estimated taxes are a fixed dollar amount or a percent of gross pay.",
-    estimatedTaxes: "Federal, state, and local income tax plus Social Security and Medicare you expect withheld each month, as a dollar amount. This is an estimate, not a tax filing.",
-    taxRate: "Estimated taxes as a percent of gross pay. Enter 20 for 20%. This is an estimate, not a tax filing.",
-    otherWithholding: "Other paycheck deductions such as retirement contributions, health premiums, or garnishments.",
-    otherIncome: "Any other money that arrives in a typical month after its own taxes, such as side work or support payments.",
-    housing: "Rent or mortgage, plus any required HOA dues you pay every month.",
-    food: "Groceries and eating out for the month.",
-    transport: "Car payments, fuel, transit, rides, and parking for the month.",
-    utilities: "Power, water, gas, trash, phone, and internet for the month.",
-    insurance: "Health, life, renters, or other insurance paid monthly and not already in housing or paycheck withholdings.",
-    debt: "Minimum credit card, student loan, or other debt payments, not counting a mortgage listed under housing.",
-    other: "Everything else you usually spend in a month.",
-    annualRate: "How much you expect leftover money to earn each year if you invest it. Enter 8 for 8%.",
-    years: "How many years to grow the leftover amount if you invest it every month.",
-    periodsPerYear: "How often growth is added to the invested leftover. Once it is added, it can grow too.",
-    Leftover: "Net income minus every expense you entered.",
-    Shortfall: "How much the expenses exceed net income in a typical month.",
-    "Gross pay": "Monthly pay before taxes and paycheck deductions. In Solve for gross, this is the amount that hits your target leftover.",
-    "Gross income": "Gross pay plus other monthly income, before paycheck taxes and withholdings.",
-    "Net income": "Gross pay plus other income, minus estimated taxes and other withholdings.",
-    netIncome: "Gross pay plus other income, minus estimated taxes and other withholdings.",
-    "Net pay": "Gross pay minus estimated taxes and other withholdings.",
-    "Estimated taxes": "The tax amount withheld from the paycheck in this model. If you chose percent of gross, this is gross pay times that rate.",
-    "Tax rate": "Estimated taxes as a share of gross pay.",
-    "Other withholdings": "Non-tax paycheck deductions in this model.",
-    "Total expenses": "All of the expense categories added together.",
-    "Savings rate": "Leftover divided by net income. Negative when expenses are higher than net income.",
-    "Expense share": "Total expenses divided by net income.",
-    "Invested leftover": "What the monthly leftover grows to if you invest that amount every month for the years you chose.",
-    "You put in": "Every monthly leftover contribution added together, without growth.",
-    Growth: "How much the invested leftover ends above the money you put in.",
   },
 };
 
@@ -402,116 +361,6 @@ const MODES = {
     calculate: carComparison,
     render: renderCar,
   },
-  budget: {
-    label: "Budget",
-    blurb:
-      "Enter gross pay to see leftover, or solve for the gross pay that covers your expenses, estimated taxes, other withholdings, and a target leftover. Then see what leftover cash can grow to if you invest it each month.",
-    fields: [
-      {
-        name: "solveFor",
-        label: "Calculate",
-        group: "income",
-        type: "radio",
-        value: "leftover",
-        options: [
-          { value: "leftover", label: "Enter gross" },
-          { value: "gross", label: "Solve for gross" },
-        ],
-      },
-      {
-        name: "grossPay",
-        label: "Gross pay",
-        group: "income",
-        prefix: "$",
-        value: "7000",
-        min: "0",
-        step: "0.01",
-        when: (values) => budgetSolveFor(values) !== "gross",
-      },
-      {
-        name: "targetLeftover",
-        label: "Target leftover",
-        group: "income",
-        prefix: "$",
-        value: "0",
-        step: "0.01",
-        when: (values) => budgetSolveFor(values) === "gross",
-      },
-      {
-        name: "taxMode",
-        label: "Estimated taxes",
-        group: "income",
-        type: "radio",
-        value: "amount",
-        options: [
-          { value: "amount", label: "Dollar amount" },
-          { value: "percent", label: "% of gross" },
-        ],
-      },
-      {
-        name: "estimatedTaxes",
-        label: "Tax amount",
-        group: "income",
-        prefix: "$",
-        value: "1400",
-        min: "0",
-        step: "0.01",
-        when: (values) => budgetTaxMode(values) !== "percent",
-      },
-      {
-        name: "taxRate",
-        label: "Tax rate",
-        group: "income",
-        suffix: "%",
-        value: "20",
-        min: "0",
-        step: "0.01",
-        when: (values) => budgetTaxMode(values) === "percent",
-      },
-      { name: "otherWithholding", label: "Other withholdings", group: "income", prefix: "$", value: "400", min: "0", step: "0.01" },
-      { name: "otherIncome", label: "Other income", group: "income", prefix: "$", value: "0", min: "0", step: "0.01" },
-      {
-        name: "requiredGross",
-        label: "Gross pay",
-        group: "income",
-        type: "output",
-        prefix: "$",
-        compute: budgetRequiredGross,
-        when: (values) => budgetSolveFor(values) === "gross",
-      },
-      {
-        name: "netIncome",
-        label: "Net income",
-        group: "income",
-        type: "output",
-        prefix: "$",
-        compute: budgetNetIncome,
-      },
-      { name: "housing", label: "Housing", group: "expenses", prefix: "$", value: "1600", min: "0", step: "0.01" },
-      { name: "food", label: "Food", group: "expenses", prefix: "$", value: "650", min: "0", step: "0.01" },
-      { name: "transport", label: "Transport", group: "expenses", prefix: "$", value: "350", min: "0", step: "0.01" },
-      { name: "utilities", label: "Utilities", group: "expenses", prefix: "$", value: "220", min: "0", step: "0.01" },
-      { name: "insurance", label: "Insurance", group: "expenses", prefix: "$", value: "180", min: "0", step: "0.01" },
-      { name: "debt", label: "Debt payments", group: "expenses", prefix: "$", value: "250", min: "0", step: "0.01" },
-      { name: "other", label: "Other", group: "expenses", prefix: "$", value: "300", min: "0", step: "0.01" },
-      { name: "annualRate", label: "Expected annual return", suffix: "%", value: "8", step: "0.01" },
-      { name: "years", label: "Years to grow leftover", value: "10", min: "0.1", step: "0.5" },
-      {
-        name: "periodsPerYear",
-        label: "Compounding",
-        type: "select",
-        value: "12",
-        options: FREQUENCIES.filter((option) => option.value !== "2"),
-      },
-    ],
-    calculate: (input) =>
-      budgetModel({
-        ...input,
-        solveFor: input.solveFor === "gross" ? "gross" : "leftover",
-        taxMode: input.taxMode === "percent" ? "percent" : "amount",
-      }),
-    render: renderBudget,
-  },
 };
 
 const form = document.querySelector("#calc-form");
@@ -593,8 +442,6 @@ const FIELD_GROUPS = {
   expensive: "More expensive car",
   card: "Card",
   cardpay: "Extra payments",
-  income: "Income",
-  expenses: "Expenses",
 };
 
 selectMode(state.mode, { keepStored: true });
@@ -618,7 +465,7 @@ function selectMode(mode, { keepStored = false } = {}) {
     .querySelector(".app")
     ?.classList.toggle(
       "wide",
-      mode === "cars" || mode === "loans" || mode === "creditcards" || mode === "stocks" || mode === "budget"
+      mode === "cars" || mode === "loans" || mode === "creditcards" || mode === "stocks"
     );
   renderForm(config);
   calculate();
@@ -729,69 +576,6 @@ function renderField(field, values) {
   const type = grouped ? "text" : "number";
   const group = grouped ? `data-group="true"` : "";
   return `<div class="field"><div class="label-line"><label for="${id}">${label}</label>${mark}</div><div class="control">${prefix}<input id="${id}" name="${field.name}" type="${type}" inputmode="decimal" value="${escapeAttr(value)}" ${min} ${step} ${group} required />${suffix}</div></div>`;
-}
-
-function budgetSolveFor(values) {
-  return values?.solveFor === "gross" ? "gross" : "leftover";
-}
-
-function budgetTaxMode(values) {
-  return values?.taxMode === "percent" ? "percent" : "amount";
-}
-
-function budgetExpenseTotal(values) {
-  return ["housing", "food", "transport", "utilities", "insurance", "debt", "other"].reduce((sum, name) => {
-    const amount = parseNumber(values?.[name]);
-    return Number.isFinite(amount) ? sum + amount : NaN;
-  }, 0);
-}
-
-function budgetTaxRateValue(values) {
-  const rate = parseNumber(values?.taxRate);
-  return Number.isFinite(rate) ? rate / 100 : NaN;
-}
-
-function budgetRequiredGross(values) {
-  const expenses = budgetExpenseTotal(values);
-  const target = parseNumber(values?.targetLeftover);
-  const other = parseNumber(values?.otherIncome);
-  const withholding = parseNumber(values?.otherWithholding);
-  const usePercent = budgetTaxMode(values) === "percent";
-  const taxes = usePercent ? 0 : parseNumber(values?.estimatedTaxes);
-  const taxRate = usePercent ? budgetTaxRateValue(values) : 0;
-  if (![expenses, target, other, withholding].every(Number.isFinite)) return null;
-  if (usePercent ? !Number.isFinite(taxRate) || taxRate >= 1 : !Number.isFinite(taxes)) return null;
-  try {
-    return requiredGrossPay({
-      expenses,
-      targetLeftover: target,
-      otherIncome: other,
-      otherWithholding: withholding,
-      taxMode: usePercent ? "percent" : "amount",
-      estimatedTaxes: taxes,
-      taxRate,
-    });
-  } catch {
-    return null;
-  }
-}
-
-function budgetTaxAmount(values, gross) {
-  if (budgetTaxMode(values) === "percent") {
-    const rate = budgetTaxRateValue(values);
-    return Number.isFinite(rate) && Number.isFinite(gross) ? gross * rate : NaN;
-  }
-  return parseNumber(values?.estimatedTaxes);
-}
-
-function budgetNetIncome(values) {
-  const other = parseNumber(values?.otherIncome);
-  const withholding = parseNumber(values?.otherWithholding);
-  const gross =
-    budgetSolveFor(values) === "gross" ? budgetRequiredGross(values) : parseNumber(values?.grossPay);
-  const taxes = budgetTaxAmount(values, gross);
-  if (![gross, other, taxes, withholding].every(Number.isFinite)) return null;
-  return gross + other - taxes - withholding;
 }
 
 function withFieldDefaults(values) {
@@ -1157,143 +941,6 @@ function formatDisplayDate(iso) {
 function formatYears(years) {
   const text = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(years);
   return `${text} ${years === 1 ? "year" : "years"}`;
-}
-
-function renderBudget(output) {
-  const seekingGross = output.solveFor === "gross";
-  const leftoverLabel = output.shortfall ? "Shortfall" : "Leftover";
-  const headline = seekingGross
-    ? stat("Gross pay", money.format(output.grossPay), true)
-    : stat(leftoverLabel, money.format(Math.abs(output.leftover)), true, !output.shortfall);
-  const paySummary = [
-    seekingGross
-      ? stat(leftoverLabel, money.format(Math.abs(output.leftover)), false, !output.shortfall)
-      : stat("Gross income", money.format(output.grossIncome)),
-    stat("Net income", money.format(output.income), false, null, "Net income"),
-    stat("Estimated taxes", money.format(output.estimatedTaxes)),
-    output.taxMode === "percent"
-      ? stat("Tax rate", output.taxRate == null ? "—" : percent.format(output.taxRate))
-      : stat("Other withholdings", money.format(output.otherWithholding)),
-  ];
-  const budgetSummary = [
-    seekingGross ? stat("Gross income", money.format(output.grossIncome)) : stat("Net pay", money.format(output.netPay)),
-    output.taxMode === "percent"
-      ? stat("Other withholdings", money.format(output.otherWithholding))
-      : null,
-    stat("Total expenses", money.format(output.expenses)),
-    stat("Savings rate", output.savingsRate == null ? "—" : percent.format(output.savingsRate), false, output.leftover >= 0),
-    output.taxMode === "percent" ? null : stat("Expense share", output.expenseShare == null ? "—" : percent.format(output.expenseShare)),
-  ].filter(Boolean);
-  if (output.taxMode === "percent") {
-    budgetSummary.push(stat("Expense share", output.expenseShare == null ? "—" : percent.format(output.expenseShare)));
-  }
-  const projection = output.shortfall
-    ? note("Expenses are higher than net income, so there is no leftover to invest on this plan.")
-    : output.leftover <= 0.004
-      ? note("Net income and expenses match. Raise income or trim spending to build an invested leftover.")
-      : [
-          `<div class="stat-row">${[
-            stat("Invested leftover", money.format(output.futureValue)),
-            stat("You put in", money.format(output.contributed)),
-            stat("Growth", money.format(output.growth), false, output.growth >= 0),
-          ].join("")}</div>`,
-          budgetGrowthChart(output.series),
-          note(
-            `${money.format(output.leftover)} invested at the end of each month for ${formatYears(output.yearsHeld)}. Inflation is left out of this projection.`
-          ),
-        ].join("");
-
-  const taxPhrase =
-    output.taxMode === "percent" && output.taxRate != null
-      ? `${money.format(output.estimatedTaxes)} in taxes (${percent.format(output.taxRate)} of gross)`
-      : `${money.format(output.estimatedTaxes)} in taxes`;
-  const seekNote = seekingGross
-    ? note(
-        `Gross pay of ${money.format(output.grossPay)} covers ${money.format(output.expenses)} in expenses` +
-          (Math.abs(output.targetLeftover) < 0.005
-            ? " with no leftover"
-            : output.targetLeftover > 0
-              ? ` and leaves ${money.format(output.targetLeftover)} leftover`
-              : ` with a planned shortfall of ${money.format(Math.abs(output.targetLeftover))}`) +
-          ` after ${taxPhrase} and ${money.format(output.otherWithholding)} in other withholdings` +
-          (output.otherIncome > 0.004 ? ` and ${money.format(output.otherIncome)} other income` : "") +
-          "."
-      )
-    : note(
-        `Net pay is ${money.format(output.netPay)} after ${taxPhrase} and ${money.format(output.otherWithholding)} in other withholdings` +
-          (output.otherIncome > 0.004 ? `, plus ${money.format(output.otherIncome)} other income` : "") +
-          "."
-      );
-
-  return [
-    headline,
-    `<div class="stat-row pairs">${paySummary.join("")}</div>`,
-    `<div class="stat-row pairs">${budgetSummary.join("")}</div>`,
-    seekNote,
-    budgetBreakdown(output),
-    projection,
-  ].join("");
-}
-
-function budgetGrowthChart(series) {
-  const width = 640;
-  const height = 280;
-  const left = 58;
-  const right = 16;
-  const top = 16;
-  const bottom = 36;
-  const plotW = width - left - right;
-  const plotH = height - top - bottom;
-  const amounts = series.flatMap((point) => [point.value, point.contributed]);
-  let min = Math.min(0, ...amounts);
-  let max = Math.max(0, ...amounts);
-  if (min === max) max = min + 1;
-  max += (max - min) * 0.08;
-  const span = max - min;
-  const yFor = (amount) => top + plotH - ((amount - min) / span) * plotH;
-  const xFor = (index) => left + (series.length === 1 ? plotW / 2 : (index / (series.length - 1)) * plotW);
-  const balance = series.map((point, index) => `${xFor(index).toFixed(1)},${yFor(point.value).toFixed(1)}`).join(" ");
-  const contributed = series.map((point, index) => `${xFor(index).toFixed(1)},${yFor(point.contributed).toFixed(1)}`).join(" ");
-  const zeroY = yFor(0);
-  const area = `M ${xFor(0).toFixed(1)} ${zeroY.toFixed(1)} ${series
-    .map((point, index) => `L ${xFor(index).toFixed(1)} ${yFor(point.value).toFixed(1)}`)
-    .join(" ")} L ${xFor(series.length - 1).toFixed(1)} ${zeroY.toFixed(1)} Z`;
-  const grid = [0, 0.5, 1]
-    .map((step) => {
-      const amount = min + span * step;
-      const y = yFor(amount);
-      return `<line class="chart-grid" x1="${left}" y1="${y.toFixed(1)}" x2="${left + plotW}" y2="${y.toFixed(1)}" /><text class="chart-label" x="${left - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end">${compactMoney(amount)}</text>`;
-    })
-    .join("");
-  const yearMarks = [0, 0.5, 1]
-    .map((step, mark) => {
-      const index = Math.round(step * (series.length - 1));
-      const point = series[index];
-      const anchor = ["start", "middle", "end"][mark];
-      return `<text class="chart-label" x="${xFor(index).toFixed(1)}" y="${height - 10}" text-anchor="${anchor}">Yr ${formatYear(point.year)}</text>`;
-    })
-    .join("");
-  const end = series[series.length - 1];
-  const label = `Invested leftover grows from ${money.format(series[0].value)} to ${money.format(end.value)} after ${formatYear(end.year)} years.`;
-  const readout = (point, isEnd = false) => {
-    const when = isEnd ? `After ${formatYear(point.year)} years` : `Year ${formatYear(point.year)}`;
-    return `${when} · Invested leftover ${money.format(point.value)} · Put in ${money.format(point.contributed)}`;
-  };
-  return `<figure class="chart"><figcaption>Leftover invested over time</figcaption><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeAttr(label)}">${grid}${yearMarks}<path class="chart-area" d="${area}" /><polyline class="chart-contributed" points="${contributed}" /><polyline class="chart-balance" points="${balance}" /><line class="chart-cursor" data-cursor x1="${left}" y1="${top}" x2="${left}" y2="${top + plotH}" visibility="hidden" /><rect class="chart-plot" data-plot data-x="${left}" data-w="${plotW}" x="${left}" y="${top}" width="${plotW}" height="${plotH}" /></svg><div class="legend"><span><i class="swatch balance"></i>Invested leftover</span><span><i class="swatch contributed"></i>Money put in</span></div><p class="chart-readout" data-readout>${readout(end, true)}</p></figure>`;
-}
-
-function budgetBreakdown(output) {
-  if (!output.categories.length) return "";
-  const max = Math.max(...output.categories.map((category) => category.amount), 0.01);
-  const rows = output.categories
-    .map((category) => {
-      const width = Math.max(0, (category.amount / max) * 100);
-      const share =
-        category.shareOfIncome == null ? "—" : percent.format(category.shareOfIncome);
-      return `<div class="budget-row"><div class="budget-meta"><span>${escapeAttr(category.label)}</span><strong>${money.format(category.amount)}</strong><span>${share} of net</span></div><div class="budget-track" aria-hidden="true"><span class="budget-fill" style="width:${width.toFixed(1)}%"></span></div></div>`;
-    })
-    .join("");
-  return `<section class="budget-breakdown"><h2>Expense breakdown</h2>${rows}</section>`;
 }
 
 function renderCar(output) {
