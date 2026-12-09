@@ -865,19 +865,26 @@ function budgetSavingsRateValue(values) {
   return Number.isFinite(rate) ? rate / 100 : NaN;
 }
 
+function budgetTitheRateValue(values) {
+  const rate = parseNumber(values?.titheRate);
+  return Number.isFinite(rate) ? rate / 100 : NaN;
+}
+
 function budgetRequiredGross(values) {
-  // Percent tithe makes expenses depend on the gross being solved for; that solver path is still open.
-  if (budgetTitheMode(values) !== "amount") return null;
   const expenses = budgetExpenseTotal(values);
   const target = parseNumber(values?.targetLeftover);
   const useTaxPercent = budgetTaxMode(values) === "percent";
   const useSavingsPercent = budgetSavingsMode(values) === "percent";
+  const titheMode = budgetTitheMode(values);
+  const useTithePercent = titheMode !== "amount";
   const taxes = useTaxPercent ? 0 : parseNumber(values?.estimatedTaxes);
   const taxRate = useTaxPercent ? budgetTaxRateValue(values) : 0;
+  const titheRate = useTithePercent ? budgetTitheRateValue(values) : 0;
   const savingsAmount = useSavingsPercent ? 0 : parseNumber(values?.savingsAmount);
   const savingsRate = useSavingsPercent ? budgetSavingsRateValue(values) : 0;
   if (![expenses, target].every(Number.isFinite)) return null;
   if (useTaxPercent ? !Number.isFinite(taxRate) || taxRate >= 1 : !Number.isFinite(taxes)) return null;
+  if (useTithePercent ? !Number.isFinite(titheRate) || titheRate > 1 : false) return null;
   if (useSavingsPercent ? !Number.isFinite(savingsRate) || savingsRate > 1 : !Number.isFinite(savingsAmount)) {
     return null;
   }
@@ -888,6 +895,8 @@ function budgetRequiredGross(values) {
       taxMode: useTaxPercent ? "percent" : "amount",
       estimatedTaxes: taxes,
       taxRate,
+      titheMode,
+      titheRate: useTithePercent ? titheRate : 0,
       savingsMode: useSavingsPercent ? "percent" : "amount",
       savingsAmount,
       savingsRate,

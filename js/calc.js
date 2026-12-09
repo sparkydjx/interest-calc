@@ -397,11 +397,6 @@ export function budgetModel({
   if (useSavingsPercent && savingsRate > 1) {
     throw new Error("Savings percent can't be more than 100%.");
   }
-  if (seekGross && useTithePercent) {
-    throw new Error(
-      "Solve for gross doesn't support tithe as a percent of gross or net yet. Enter tithe as a dollar amount, or switch to Enter gross."
-    );
-  }
 
   const insurance = healthInsurance + lifeInsurance + vehicleInsurance + otherInsurance;
   const utilities = electricity + gas + water + cableInternet + cellphone;
@@ -424,6 +419,8 @@ export function budgetModel({
       taxMode: useTaxPercent ? "percent" : "amount",
       estimatedTaxes,
       taxRate,
+      titheMode: titheBasis,
+      titheRate: useTithePercent ? titheRate : 0,
       savingsMode: useSavingsPercent ? "percent" : "amount",
       savingsAmount,
       savingsRate,
@@ -532,17 +529,26 @@ export function requiredGrossIncome({
   taxMode = "amount",
   estimatedTaxes = 0,
   taxRate = 0,
+  titheMode = "amount",
+  titheRate = 0,
   savingsMode = "amount",
   savingsAmount = 0,
   savingsRate = 0,
 }) {
   const useTaxPercent = taxMode === "percent";
   const useSavingsPercent = savingsMode === "percent";
+  const titheBasis = titheMode === "gross" || titheMode === "net" ? titheMode : "amount";
   if (useTaxPercent) {
     if (!Number.isFinite(taxRate) || taxRate < 0) {
       throw new Error("Enter a tax percent of zero or more.");
     }
     if (taxRate >= 1) throw new Error("Tax percent must be below 100%.");
+  }
+  if (titheBasis !== "amount") {
+    if (!Number.isFinite(titheRate) || titheRate < 0) {
+      throw new Error("Enter a tithe percent of zero or more.");
+    }
+    if (titheRate > 1) throw new Error("Tithe percent can't be more than 100%.");
   }
   if (useSavingsPercent) {
     if (!Number.isFinite(savingsRate) || savingsRate < 0) {
@@ -551,21 +557,85 @@ export function requiredGrossIncome({
     if (savingsRate > 1) throw new Error("Savings percent can't be more than 100%.");
   }
 
+  const fixedNeed = expenses + targetLeftover;
+  const keepAfterTax = useTaxPercent ? 1 - taxRate : 1;
+
+  if (titheBasis === "gross") {
+    if (useSavingsPercent) {
+      if (savingsRate >= 1) {
+        if (fixedNeed > 0.001 || titheRate > 0.001) {
+          throw new Error("A 100% savings rate can't cover expenses, tithe, or a leftover target.");
+        }
+        return useTaxPercent ? 0 : estimatedTaxes;
+      }
+      // G*(1-t)*(1-s) - G*r = fixedNeed  =>  G = fixedNeed / ((1-t)(1-s) - r)
+      // Fixed tax: (G-T)*(1-s) - G*r = fixedNeed  =>  G*(1-s-r) = fixedNeed + T*(1-s)
+      if (useTaxPercent) {
+        const denom = keepAfterTax * (1 - savingsRate) - titheRate;
+        if (denom <= 1e-9) {
+          throw new Error("Tax, savings, and tithe rates leave no room for expenses or leftover.");
+        }
+        return fixedNeed / denom;
+      }
+      const denom = 1 - savingsRate - titheRate;
+      if (denom <= 1e-9) {
+        throw new Error("Savings and tithe rates leave no room for expenses or leftover.");
+      }
+      return (fixedNeed + estimatedTaxes * (1 - savingsRate)) / denom;
+    }
+
+    const need = fixedNeed + savingsAmount;
+    if (useTaxPercent) {
+      const denom = keepAfterTax - titheRate;
+      if (denom <= 1e-9) {
+        throw new Error("Tax and tithe rates leave no room for expenses, savings, or leftover.");
+      }
+      return need / denom;
+    }
+    if (titheRate >= 1 - 1e-9) {
+      if (need + estimatedTaxes > 0.001) {
+        throw new Error("A 100% tithe of gross can't cover expenses, taxes, savings, or leftover.");
+      }
+      return 0;
+    }
+    return (need + estimatedTaxes) / (1 - titheRate);
+  }
+
+  if (titheBasis === "net") {
+    // Tithe and optional percent savings both come out of net.
+    if (useSavingsPercent) {
+      if (savingsRate + titheRate >= 1 - 1e-9) {
+        if (fixedNeed > 0.001) {
+          throw new Error("Savings and tithe rates leave no room for expenses or leftover.");
+        }
+        return useTaxPercent ? 0 : estimatedTaxes;
+      }
+      const netNeeded = fixedNeed / (1 - savingsRate - titheRate);
+      return useTaxPercent ? netNeeded / keepAfterTax : netNeeded + estimatedTaxes;
+    }
+    if (titheRate >= 1 - 1e-9) {
+      if (fixedNeed + savingsAmount > 0.001) {
+        throw new Error("A 100% tithe of net can't cover expenses, savings, or leftover.");
+      }
+      return useTaxPercent ? 0 : estimatedTaxes;
+    }
+    const netNeeded = (fixedNeed + savingsAmount) / (1 - titheRate);
+    return useTaxPercent ? netNeeded / keepAfterTax : netNeeded + estimatedTaxes;
+  }
+
   const neededAfterTax = useSavingsPercent
     ? (() => {
         if (savingsRate >= 1) {
-          if (expenses + targetLeftover > 0.001) {
+          if (fixedNeed > 0.001) {
             throw new Error("A 100% savings rate can't cover expenses or a leftover target.");
           }
           return 0;
         }
-        return (expenses + targetLeftover) / (1 - savingsRate);
+        return fixedNeed / (1 - savingsRate);
       })()
-    : expenses + targetLeftover + savingsAmount;
+    : fixedNeed + savingsAmount;
 
-  if (useTaxPercent) {
-    return neededAfterTax / (1 - taxRate);
-  }
+  if (useTaxPercent) return neededAfterTax / keepAfterTax;
   return neededAfterTax + estimatedTaxes;
 }
 
