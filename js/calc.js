@@ -332,6 +332,7 @@ export function budgetModel({
   otherInsurance = 0,
   mortgageRent = 0,
   food = 0,
+  carPayment = 0,
   electricity = 0,
   gas = 0,
   water = 0,
@@ -360,6 +361,7 @@ export function budgetModel({
     otherInsurance,
     mortgageRent,
     food,
+    carPayment,
     electricity,
     gas,
     water,
@@ -405,6 +407,7 @@ export function budgetModel({
     utilities +
     mortgageRent +
     food +
+    carPayment +
     vehicleFuel +
     entertainment +
     (useTithePercent ? 0 : tithe) +
@@ -459,6 +462,7 @@ export function budgetModel({
     },
     { key: "mortgageRent", label: "Mortgage / rent", amount: mortgageRent },
     { key: "food", label: "Food", amount: food },
+    { key: "carPayment", label: "Car payment", amount: carPayment },
     {
       key: "utilities",
       label: "Utilities",
@@ -728,6 +732,7 @@ function budgetFieldLabel(name) {
       otherInsurance: "other insurance amount",
       mortgageRent: "mortgage or rent amount",
       food: "food amount",
+      carPayment: "car payment amount",
       electricity: "electricity amount",
       gas: "gas amount",
       water: "water amount",

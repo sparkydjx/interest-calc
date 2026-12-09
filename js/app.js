@@ -162,6 +162,7 @@ const HELP = {
     otherInsurance: "Any other monthly insurance, such as renters, homeowners, dental, or disability.",
     mortgageRent: "Monthly mortgage payment or rent.",
     food: "Groceries and eating out for the month.",
+    carPayment: "Monthly car loan or lease payment.",
     electricity: "Monthly electricity bill.",
     gas: "Monthly gas utility bill for the home.",
     water: "Monthly water and sewer bill.",
@@ -541,6 +542,7 @@ const MODES = {
       { name: "other", label: "Other", group: "living", prefix: "$", value: "200", min: "0", step: "0.01" },
       { name: "mortgageRent", label: "Mortgage / rent", group: "housing", prefix: "$", value: "1600", min: "0", step: "0.01" },
       { name: "food", label: "Food", group: "housing", prefix: "$", value: "650", min: "0", step: "0.01" },
+      { name: "carPayment", label: "Car payment", group: "housing", prefix: "$", value: "400", min: "0", step: "0.01" },
       {
         name: "savingsMode",
         label: "Save as",
@@ -712,7 +714,7 @@ const FIELD_GROUPS = {
   cardpay: "Extra payments",
   income: "Income",
   insurance: "Insurance",
-  housing: "Housing & food",
+  housing: "Housing, Food & Transportation",
   utilities: "Utilities",
   living: "Everyday",
   savings: "Savings",
@@ -727,6 +729,7 @@ const BUDGET_EXPENSE_FIELDS = [
   "otherInsurance",
   "mortgageRent",
   "food",
+  "carPayment",
   "electricity",
   "gas",
   "water",
@@ -835,9 +838,9 @@ function renderField(field, values) {
     const suffix = field.suffix ? `<span class="affix">${field.suffix}</span>` : "";
     const sources =
       field.name === "requiredGross"
-        ? "field-targetLeftover field-estimatedTaxes field-taxRate field-savingsAmount field-savingsRate field-healthInsurance field-lifeInsurance field-vehicleInsurance field-otherInsurance field-mortgageRent field-food field-electricity field-gas field-water field-cableInternet field-cellphone field-vehicleFuel field-entertainment field-tithe field-titheRate field-subscriptions field-other"
+        ? "field-targetLeftover field-estimatedTaxes field-taxRate field-savingsAmount field-savingsRate field-healthInsurance field-lifeInsurance field-vehicleInsurance field-otherInsurance field-mortgageRent field-food field-carPayment field-electricity field-gas field-water field-cableInternet field-cellphone field-vehicleFuel field-entertainment field-tithe field-titheRate field-subscriptions field-other"
         : field.name === "netIncome"
-          ? "field-grossIncome field-requiredGross field-estimatedTaxes field-taxRate field-targetLeftover field-savingsAmount field-savingsRate field-healthInsurance field-lifeInsurance field-vehicleInsurance field-otherInsurance field-mortgageRent field-food field-electricity field-gas field-water field-cableInternet field-cellphone field-vehicleFuel field-entertainment field-tithe field-titheRate field-subscriptions field-other"
+          ? "field-grossIncome field-requiredGross field-estimatedTaxes field-taxRate field-targetLeftover field-savingsAmount field-savingsRate field-healthInsurance field-lifeInsurance field-vehicleInsurance field-otherInsurance field-mortgageRent field-food field-carPayment field-electricity field-gas field-water field-cableInternet field-cellphone field-vehicleFuel field-entertainment field-tithe field-titheRate field-subscriptions field-other"
           : "";
     const forAttr = sources ? ` for="${sources}"` : "";
     html = `<div class="field"><div class="label-line"><span id="${id}">${label}</span>${mark}</div><div class="control output" aria-labelledby="${id}">${prefix}<output data-output="${field.name}"${forAttr}>${escapeAttr(shown)}</output>${suffix}</div></div>`;
