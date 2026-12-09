@@ -320,7 +320,9 @@ export function loanSummary({
 }
 
 export function budgetModel({
+  solveFor = "leftover",
   grossIncome,
+  targetLeftover = 0,
   taxMode = "amount",
   estimatedTaxes = 0,
   taxRate = 0,
@@ -346,12 +348,12 @@ export function budgetModel({
   savingsAmount = 0,
   savingsRate = 0,
 }) {
+  const seekGross = solveFor === "gross";
   const useTaxPercent = taxMode === "percent";
   const useSavingsPercent = savingsMode === "percent";
   const titheBasis = titheMode === "gross" || titheMode === "net" ? titheMode : "amount";
   const useTithePercent = titheBasis !== "amount";
   const amounts = {
-    grossIncome,
     healthInsurance,
     lifeInsurance,
     vehicleInsurance,
@@ -368,6 +370,8 @@ export function budgetModel({
     subscriptions,
     other,
   };
+  if (!seekGross) amounts.grossIncome = grossIncome;
+  else amounts.targetLeftover = targetLeftover;
   if (useTaxPercent) amounts.taxRate = taxRate;
   else amounts.estimatedTaxes = estimatedTaxes;
   if (useTithePercent) amounts.titheRate = titheRate;
@@ -376,6 +380,10 @@ export function budgetModel({
   else amounts.savingsAmount = savingsAmount;
 
   for (const [name, amount] of Object.entries(amounts)) {
+    if (name === "targetLeftover") {
+      if (!Number.isFinite(amount)) throw new Error("Enter a target leftover.");
+      continue;
+    }
     if (!Number.isFinite(amount) || amount < 0) {
       throw new Error(`Enter a ${budgetFieldLabel(name)} of zero or more.`);
     }
@@ -389,20 +397,57 @@ export function budgetModel({
   if (useSavingsPercent && savingsRate > 1) {
     throw new Error("Savings percent can't be more than 100%.");
   }
+  if (seekGross && useTithePercent) {
+    throw new Error(
+      "Solve for gross doesn't support tithe as a percent of gross or net yet. Enter tithe as a dollar amount, or switch to Enter gross."
+    );
+  }
 
-  const taxAmount = useTaxPercent ? grossIncome * taxRate : estimatedTaxes;
-  if (taxAmount - grossIncome > 0.001) {
+  const insurance = healthInsurance + lifeInsurance + vehicleInsurance + otherInsurance;
+  const utilities = electricity + gas + water + cableInternet + cellphone;
+  const fixedExpenses =
+    insurance +
+    utilities +
+    mortgageRent +
+    food +
+    vehicleFuel +
+    entertainment +
+    (useTithePercent ? 0 : tithe) +
+    subscriptions +
+    other;
+
+  let resolvedGross = grossIncome;
+  if (seekGross) {
+    resolvedGross = requiredGrossIncome({
+      expenses: fixedExpenses,
+      targetLeftover,
+      taxMode: useTaxPercent ? "percent" : "amount",
+      estimatedTaxes,
+      taxRate,
+      savingsMode: useSavingsPercent ? "percent" : "amount",
+      savingsAmount,
+      savingsRate,
+    });
+    if (resolvedGross < -0.001) {
+      throw new Error(
+        "Those budget items need a negative gross income. Lower expenses or savings, or lower the target leftover."
+      );
+    }
+    if (resolvedGross < 0) resolvedGross = 0;
+  }
+
+  const taxAmount = useTaxPercent ? resolvedGross * taxRate : estimatedTaxes;
+  if (taxAmount - resolvedGross > 0.001) {
     throw new Error("Estimated taxes can't be more than gross income.");
   }
 
-  const netIncome = grossIncome - taxAmount;
+  const netIncome = resolvedGross - taxAmount;
   const titheAmount =
-    titheBasis === "gross" ? grossIncome * titheRate : titheBasis === "net" ? netIncome * titheRate : tithe;
+    titheBasis === "gross" ? resolvedGross * titheRate : titheBasis === "net" ? netIncome * titheRate : tithe;
   if (useTithePercent && !Number.isFinite(titheAmount)) {
     throw new Error("Enter a tithe percent of zero or more.");
   }
-  const insurance = healthInsurance + lifeInsurance + vehicleInsurance + otherInsurance;
-  const utilities = electricity + gas + water + cableInternet + cellphone;
+
   const categories = [
     {
       key: "insurance",
@@ -443,11 +488,11 @@ export function budgetModel({
   const leftover = netIncome - expenses - savings;
   const expenseShare = netIncome > 0 ? expenses / netIncome : null;
   const savingsShare = netIncome > 0 ? savings / netIncome : null;
-  const titheShareOfGross = grossIncome > 0 ? titheAmount / grossIncome : null;
+  const titheShareOfGross = resolvedGross > 0 ? titheAmount / resolvedGross : null;
   const titheShareOfNet = netIncome > 0 ? titheAmount / netIncome : null;
-  const effectiveTaxRate = useTaxPercent ? taxRate : grossIncome > 0 ? taxAmount / grossIncome : null;
+  const effectiveTaxRate = useTaxPercent ? taxRate : resolvedGross > 0 ? taxAmount / resolvedGross : null;
   const effectiveTitheRate =
-    titheBasis === "gross" ? titheRate : titheBasis === "net" ? titheRate : titheShareOfNet;
+    titheBasis === "gross" || titheBasis === "net" ? titheRate : titheShareOfNet;
   const breakdown = categories.map((category) => ({
     ...category,
     shareOfIncome: netIncome > 0 ? category.amount / netIncome : null,
@@ -455,10 +500,12 @@ export function budgetModel({
   }));
 
   return {
+    solveFor: seekGross ? "gross" : "leftover",
     taxMode: useTaxPercent ? "percent" : "amount",
     titheMode: titheBasis,
     savingsMode: useSavingsPercent ? "percent" : "amount",
-    grossIncome,
+    targetLeftover: seekGross ? targetLeftover : leftover,
+    grossIncome: resolvedGross,
     estimatedTaxes: taxAmount,
     taxRate: effectiveTaxRate,
     netIncome,
@@ -479,10 +526,54 @@ export function budgetModel({
   };
 }
 
+export function requiredGrossIncome({
+  expenses,
+  targetLeftover = 0,
+  taxMode = "amount",
+  estimatedTaxes = 0,
+  taxRate = 0,
+  savingsMode = "amount",
+  savingsAmount = 0,
+  savingsRate = 0,
+}) {
+  const useTaxPercent = taxMode === "percent";
+  const useSavingsPercent = savingsMode === "percent";
+  if (useTaxPercent) {
+    if (!Number.isFinite(taxRate) || taxRate < 0) {
+      throw new Error("Enter a tax percent of zero or more.");
+    }
+    if (taxRate >= 1) throw new Error("Tax percent must be below 100%.");
+  }
+  if (useSavingsPercent) {
+    if (!Number.isFinite(savingsRate) || savingsRate < 0) {
+      throw new Error("Enter a savings percent of zero or more.");
+    }
+    if (savingsRate > 1) throw new Error("Savings percent can't be more than 100%.");
+  }
+
+  const neededAfterTax = useSavingsPercent
+    ? (() => {
+        if (savingsRate >= 1) {
+          if (expenses + targetLeftover > 0.001) {
+            throw new Error("A 100% savings rate can't cover expenses or a leftover target.");
+          }
+          return 0;
+        }
+        return (expenses + targetLeftover) / (1 - savingsRate);
+      })()
+    : expenses + targetLeftover + savingsAmount;
+
+  if (useTaxPercent) {
+    return neededAfterTax / (1 - taxRate);
+  }
+  return neededAfterTax + estimatedTaxes;
+}
+
 function budgetFieldLabel(name) {
   return (
     {
       grossIncome: "gross income",
+      targetLeftover: "target leftover",
       estimatedTaxes: "estimated taxes amount",
       taxRate: "tax percent",
       healthInsurance: "health insurance amount",
