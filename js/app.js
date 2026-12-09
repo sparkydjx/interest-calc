@@ -161,7 +161,9 @@ const HELP = {
     cellphone: "Monthly cellphone plan cost.",
     vehicleFuel: "Fuel for vehicles in a typical month.",
     entertainment: "Movies, hobbies, dining for fun, and similar spending.",
-    tithe: "Monthly giving or tithe amount.",
+    titheMode: "Choose whether tithe is a fixed dollar amount, a percent of gross income, or a percent of net income.",
+    tithe: "Monthly giving or tithe amount, as a dollar amount.",
+    titheRate: "Monthly giving or tithe as a percent of gross or net income, depending on which option you chose. Enter 10 for 10%.",
     subscriptions: "Streaming and memberships such as Netflix, Patreon, YouTube Premium, and similar services.",
     other: "Everything else you usually spend in a month.",
     savingsMode: "Choose whether to enter savings as a fixed dollar amount or as a percent of net income.",
@@ -177,6 +179,7 @@ const HELP = {
     Savings: "The amount set aside to save this month.",
     "Savings rate": "Savings divided by net income.",
     "Expense share": "Total expenses divided by net income.",
+    Tithe: "Monthly giving. If you chose a percent, this is that rate applied to gross or net income.",
   },
 };
 
@@ -402,7 +405,7 @@ const MODES = {
   budget: {
     label: "Budget",
     blurb:
-      "Enter monthly gross income, estimated taxes, and spending by category. Taxes and savings can be a dollar amount or a percent. Net income and leftover update as you type.",
+      "Enter monthly gross income, estimated taxes, and spending by category. Taxes, tithe, and savings can be a dollar amount or a percent. Net income and leftover update as you type.",
     fields: [
       { name: "grossIncome", label: "Gross income", group: "income", prefix: "$", value: "7000", min: "0", step: "0.01" },
       {
@@ -455,7 +458,38 @@ const MODES = {
       { name: "otherInsurance", label: "Other insurance", group: "insurance", prefix: "$", value: "25", min: "0", step: "0.01" },
       { name: "vehicleFuel", label: "Vehicle fuel", group: "living", prefix: "$", value: "180", min: "0", step: "0.01" },
       { name: "entertainment", label: "Entertainment", group: "living", prefix: "$", value: "150", min: "0", step: "0.01" },
-      { name: "tithe", label: "Tithe", group: "living", prefix: "$", value: "0", min: "0", step: "0.01" },
+      {
+        name: "titheMode",
+        label: "Tithe as",
+        group: "living",
+        type: "radio",
+        value: "amount",
+        options: [
+          { value: "amount", label: "Dollar amount" },
+          { value: "gross", label: "% of gross" },
+          { value: "net", label: "% of net" },
+        ],
+      },
+      {
+        name: "tithe",
+        label: "Tithe amount",
+        group: "living",
+        prefix: "$",
+        value: "0",
+        min: "0",
+        step: "0.01",
+        when: (values) => budgetTitheMode(values) === "amount",
+      },
+      {
+        name: "titheRate",
+        label: "Tithe rate",
+        group: "living",
+        suffix: "%",
+        value: "10",
+        min: "0",
+        step: "0.01",
+        when: (values) => budgetTitheMode(values) !== "amount",
+      },
       { name: "subscriptions", label: "Subscriptions", group: "living", prefix: "$", value: "45", min: "0", step: "0.01" },
       { name: "other", label: "Other", group: "living", prefix: "$", value: "200", min: "0", step: "0.01" },
       { name: "mortgageRent", label: "Mortgage / rent", group: "housing", prefix: "$", value: "1600", min: "0", step: "0.01" },
@@ -496,6 +530,7 @@ const MODES = {
       budgetModel({
         ...input,
         taxMode: input.taxMode === "percent" ? "percent" : "amount",
+        titheMode: input.titheMode === "gross" || input.titheMode === "net" ? input.titheMode : "amount",
         savingsMode: input.savingsMode === "percent" ? "percent" : "amount",
       }),
     render: renderBudget,
@@ -527,6 +562,7 @@ form.addEventListener("input", (event) => {
     event.target.name === "kind" ||
     event.target.name === "includeCarValue" ||
     event.target.name === "taxMode" ||
+    event.target.name === "titheMode" ||
     event.target.name === "savingsMode"
   ) {
     const name = event.target.name;
@@ -727,6 +763,10 @@ function renderField(field, values) {
 
 function budgetTaxMode(values) {
   return values?.taxMode === "percent" ? "percent" : "amount";
+}
+
+function budgetTitheMode(values) {
+  return values?.titheMode === "gross" || values?.titheMode === "net" ? values.titheMode : "amount";
 }
 
 function budgetSavingsMode(values) {
@@ -1131,6 +1171,11 @@ function renderBudget(output) {
     output.taxMode === "percent" && output.taxRate != null
       ? `${money.format(output.estimatedTaxes)} in taxes (${percent.format(output.taxRate)} of gross)`
       : `${money.format(output.estimatedTaxes)} in taxes`;
+  const titheBasis = output.titheMode === "gross" ? "gross" : output.titheMode === "net" ? "net" : null;
+  const tithePhrase =
+    titheBasis && output.titheRate != null
+      ? `${money.format(output.tithe)} in tithe (${percent.format(output.titheRate)} of ${titheBasis})`
+      : `${money.format(output.tithe)} in tithe`;
   const savingsPhrase =
     output.savingsMode === "percent" && output.savingsRate != null
       ? `${money.format(output.savings)} in savings (${percent.format(output.savingsRate)} of net)`
@@ -1141,7 +1186,7 @@ function renderBudget(output) {
     `<div class="stat-row pairs">${paySummary.join("")}</div>`,
     `<div class="stat-row pairs">${budgetSummary.join("")}</div>`,
     note(
-      `Net income is ${money.format(output.netIncome)} after ${taxPhrase}. Expenses total ${money.format(output.expenses)}, with ${savingsPhrase}.`
+      `Net income is ${money.format(output.netIncome)} after ${taxPhrase}. Expenses total ${money.format(output.expenses)}, including ${tithePhrase}, with ${savingsPhrase}.`
     ),
     budgetBreakdown(output),
   ].join("");

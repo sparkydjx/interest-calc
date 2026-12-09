@@ -337,7 +337,9 @@ export function budgetModel({
   cellphone = 0,
   vehicleFuel = 0,
   entertainment = 0,
+  titheMode = "amount",
   tithe = 0,
+  titheRate = 0,
   subscriptions = 0,
   other = 0,
   savingsMode = "amount",
@@ -346,6 +348,8 @@ export function budgetModel({
 }) {
   const useTaxPercent = taxMode === "percent";
   const useSavingsPercent = savingsMode === "percent";
+  const titheBasis = titheMode === "gross" || titheMode === "net" ? titheMode : "amount";
+  const useTithePercent = titheBasis !== "amount";
   const amounts = {
     grossIncome,
     healthInsurance,
@@ -361,12 +365,13 @@ export function budgetModel({
     cellphone,
     vehicleFuel,
     entertainment,
-    tithe,
     subscriptions,
     other,
   };
   if (useTaxPercent) amounts.taxRate = taxRate;
   else amounts.estimatedTaxes = estimatedTaxes;
+  if (useTithePercent) amounts.titheRate = titheRate;
+  else amounts.tithe = tithe;
   if (useSavingsPercent) amounts.savingsRate = savingsRate;
   else amounts.savingsAmount = savingsAmount;
 
@@ -378,6 +383,9 @@ export function budgetModel({
   if (useTaxPercent && taxRate >= 1) {
     throw new Error("Tax percent must be below 100%.");
   }
+  if (useTithePercent && titheRate > 1) {
+    throw new Error("Tithe percent can't be more than 100%.");
+  }
   if (useSavingsPercent && savingsRate > 1) {
     throw new Error("Savings percent can't be more than 100%.");
   }
@@ -388,6 +396,11 @@ export function budgetModel({
   }
 
   const netIncome = grossIncome - taxAmount;
+  const titheAmount =
+    titheBasis === "gross" ? grossIncome * titheRate : titheBasis === "net" ? netIncome * titheRate : tithe;
+  if (useTithePercent && !Number.isFinite(titheAmount)) {
+    throw new Error("Enter a tithe percent of zero or more.");
+  }
   const insurance = healthInsurance + lifeInsurance + vehicleInsurance + otherInsurance;
   const utilities = electricity + gas + water + cableInternet + cellphone;
   const categories = [
@@ -418,7 +431,7 @@ export function budgetModel({
     },
     { key: "vehicleFuel", label: "Vehicle fuel", amount: vehicleFuel },
     { key: "entertainment", label: "Entertainment", amount: entertainment },
-    { key: "tithe", label: "Tithe", amount: tithe },
+    { key: "tithe", label: "Tithe", amount: titheAmount },
     { key: "subscriptions", label: "Subscriptions", amount: subscriptions },
     { key: "other", label: "Other", amount: other },
   ];
@@ -430,7 +443,11 @@ export function budgetModel({
   const leftover = netIncome - expenses - savings;
   const expenseShare = netIncome > 0 ? expenses / netIncome : null;
   const savingsShare = netIncome > 0 ? savings / netIncome : null;
+  const titheShareOfGross = grossIncome > 0 ? titheAmount / grossIncome : null;
+  const titheShareOfNet = netIncome > 0 ? titheAmount / netIncome : null;
   const effectiveTaxRate = useTaxPercent ? taxRate : grossIncome > 0 ? taxAmount / grossIncome : null;
+  const effectiveTitheRate =
+    titheBasis === "gross" ? titheRate : titheBasis === "net" ? titheRate : titheShareOfNet;
   const breakdown = categories.map((category) => ({
     ...category,
     shareOfIncome: netIncome > 0 ? category.amount / netIncome : null,
@@ -439,11 +456,16 @@ export function budgetModel({
 
   return {
     taxMode: useTaxPercent ? "percent" : "amount",
+    titheMode: titheBasis,
     savingsMode: useSavingsPercent ? "percent" : "amount",
     grossIncome,
     estimatedTaxes: taxAmount,
     taxRate: effectiveTaxRate,
     netIncome,
+    tithe: titheAmount,
+    titheRate: effectiveTitheRate,
+    titheShareOfGross,
+    titheShareOfNet,
     insurance,
     utilities,
     expenses,
@@ -477,6 +499,7 @@ function budgetFieldLabel(name) {
       vehicleFuel: "vehicle fuel amount",
       entertainment: "entertainment amount",
       tithe: "tithe amount",
+      titheRate: "tithe percent",
       subscriptions: "subscriptions amount",
       other: "other expenses amount",
       savingsAmount: "savings amount",
