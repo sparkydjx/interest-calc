@@ -639,6 +639,82 @@ export function requiredGrossIncome({
   return neededAfterTax + estimatedTaxes;
 }
 
+export function hourlyPayModel({
+  solveFor = "weekly",
+  hourlyRate = 0,
+  regularHours = 40,
+  overtimeHours = 0,
+  weeklyPay = 0,
+}) {
+  const target = solveFor === "rate" || solveFor === "hours" || solveFor === "overtime" || solveFor === "weekly" ? solveFor : "weekly";
+  const rateIn = hourlyRate;
+  const hoursIn = regularHours;
+  const overtimeIn = overtimeHours;
+  const weeklyIn = weeklyPay;
+
+  const checkNonNeg = (amount, label) => {
+    if (!Number.isFinite(amount) || amount < 0) {
+      throw new Error(`Enter a ${label} of zero or more.`);
+    }
+  };
+
+  if (target !== "rate") checkNonNeg(rateIn, "hourly rate");
+  if (target !== "hours") {
+    checkNonNeg(hoursIn, "regular hours amount");
+    if (hoursIn > 40) throw new Error("Regular hours can't be more than 40 per week.");
+  }
+  if (target !== "overtime") checkNonNeg(overtimeIn, "overtime hours amount");
+  if (target !== "weekly") checkNonNeg(weeklyIn, "weekly pay amount");
+
+  let rate = rateIn;
+  let hours = hoursIn;
+  let overtime = overtimeIn;
+  let weekly = weeklyIn;
+
+  if (target === "weekly") {
+    weekly = rate * hours + rate * 1.5 * overtime;
+  } else if (target === "rate") {
+    const weightedHours = hours + 1.5 * overtime;
+    if (weightedHours <= 1e-9) {
+      throw new Error("Enter regular or overtime hours to solve for the hourly rate.");
+    }
+    rate = weekly / weightedHours;
+  } else if (target === "hours") {
+    if (rate <= 1e-9) throw new Error("Enter an hourly rate above zero to solve for regular hours.");
+    hours = weekly / rate - 1.5 * overtime;
+    if (hours < -0.001) {
+      throw new Error("Those overtime hours already cover more than the weekly pay at this rate.");
+    }
+    if (hours < 0) hours = 0;
+    if (hours > 40.001) {
+      throw new Error("Regular hours would be over 40. Lower weekly pay, raise the rate, or add overtime hours.");
+    }
+    if (hours > 40) hours = 40;
+  } else {
+    if (rate <= 1e-9) throw new Error("Enter an hourly rate above zero to solve for overtime hours.");
+    overtime = (weekly / rate - hours) / 1.5;
+    if (overtime < -0.001) {
+      throw new Error("Regular hours already cover more than the weekly pay at this rate.");
+    }
+    if (overtime < 0) overtime = 0;
+  }
+
+  const regularPay = rate * hours;
+  const overtimePay = rate * 1.5 * overtime;
+  const resolvedWeekly = regularPay + overtimePay;
+  return {
+    solveFor: target,
+    hourlyRate: rate,
+    regularHours: hours,
+    overtimeHours: overtime,
+    weeklyPay: resolvedWeekly,
+    regularPay,
+    overtimePay,
+    overtimeMultiplier: 1.5,
+    monthlyEquivalent: resolvedWeekly * (52 / 12),
+  };
+}
+
 function budgetFieldLabel(name) {
   return (
     {

@@ -758,6 +758,68 @@ main {
   color: var(--ink);
 }
 
+.hourly-pay {
+  margin: 0.15rem 0 0.25rem;
+  padding: 0 0.15rem;
+}
+
+.hourly-pay summary {
+  cursor: pointer;
+  color: var(--accent-deep);
+  font-size: 0.88rem;
+}
+
+.hourly-pay-body {
+  margin-top: 0.45rem;
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 0.8rem;
+  background: rgba(243, 239, 230, 0.45);
+}
+
+.hourly-pay .choices.compact {
+  gap: 0.25rem;
+}
+
+.hourly-pay .choices.compact legend {
+  font-size: 0.84rem;
+}
+
+.choice-row-wrap {
+  grid-template-columns: 1fr 1fr;
+  border-radius: 1rem;
+}
+
+.choice-row-wrap:has(> :nth-child(3)) {
+  grid-template-columns: 1fr 1fr;
+}
+
+.choice-row-wrap label {
+  padding: 0.45rem 0.3rem;
+  font-size: 0.8rem;
+}
+
+.field.compact {
+  gap: 0.15rem;
+}
+
+.field.compact .control {
+  min-height: 2.35rem;
+}
+
+.hourly-pay-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.84rem;
+}
+
+.hourly-pay-summary {
+  margin-top: 0.1rem;
+  background: rgba(255, 253, 248, 0.7);
+}
+
 .table-wrap {
   max-height: 18rem;
   overflow: auto;
