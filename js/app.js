@@ -5,6 +5,7 @@ import {
   carComparison,
   creditCardSummary,
   loanSummary,
+  requiredGrossIncome,
   stockGrowth,
 } from "./calc.js";
 
@@ -142,7 +143,13 @@ const HELP = {
     "Still owed": "The loan balance left when the comparison ends.",
   },
   budget: {
+    solveFor:
+      "Enter gross starts from monthly gross income and finds leftover. Solve for gross back-solves the gross income needed for your expenses, taxes, savings, and a target leftover.",
     grossIncome: "Your monthly pay before taxes.",
+    requiredGross:
+      "The monthly gross income that covers your expenses, estimated taxes, savings, and target leftover.",
+    targetLeftover:
+      "How much you want left each month after expenses and savings. Use 0 to break even. A negative amount plans for a shortfall.",
     taxMode: "Choose whether estimated taxes are a fixed dollar amount or a percent of gross income.",
     estimatedTaxes:
       "Federal, state, and local income tax plus Social Security and Medicare you expect to pay each month, as a dollar amount. This is an estimate, not a tax filing.",
@@ -169,7 +176,8 @@ const HELP = {
     savingsRate: "How much you set aside to save each month, as a percent of net income. Enter 10 for 10%.",
     Leftover: "Net income minus expenses and savings.",
     Shortfall: "How much expenses and savings exceed net income in a typical month.",
-    "Gross income": "Monthly pay before taxes.",
+    "Gross income":
+      "Monthly pay before taxes. In Solve for gross, this is the amount that hits your target leftover.",
     "Net income": "Gross income minus estimated taxes.",
     "Estimated taxes": "The tax amount in this model. If you chose percent of gross, this is gross income times that rate.",
     "Tax rate": "Estimated taxes as a share of gross income.",
@@ -402,9 +410,38 @@ const MODES = {
   budget: {
     label: "Budget",
     blurb:
-      "Enter monthly gross income, estimated taxes, and spending by category. Taxes and savings can be a dollar amount or a percent. Net income and leftover update as you type.",
+      "Enter monthly gross income to see leftover, or solve for the gross income that covers your budget items, estimated taxes, savings, and a target leftover. Taxes and savings can be a dollar amount or a percent.",
     fields: [
-      { name: "grossIncome", label: "Gross income", group: "income", prefix: "$", value: "7000", min: "0", step: "0.01" },
+      {
+        name: "solveFor",
+        label: "Calculate",
+        group: "income",
+        type: "radio",
+        value: "leftover",
+        options: [
+          { value: "leftover", label: "Enter gross" },
+          { value: "gross", label: "Solve for gross" },
+        ],
+      },
+      {
+        name: "grossIncome",
+        label: "Gross income",
+        group: "income",
+        prefix: "$",
+        value: "7000",
+        min: "0",
+        step: "0.01",
+        when: (values) => budgetSolveFor(values) !== "gross",
+      },
+      {
+        name: "targetLeftover",
+        label: "Target leftover",
+        group: "income",
+        prefix: "$",
+        value: "0",
+        step: "0.01",
+        when: (values) => budgetSolveFor(values) === "gross",
+      },
       {
         name: "taxMode",
         label: "Estimated taxes",
@@ -435,6 +472,15 @@ const MODES = {
         min: "0",
         step: "0.01",
         when: (values) => budgetTaxMode(values) === "percent",
+      },
+      {
+        name: "requiredGross",
+        label: "Gross income",
+        group: "income",
+        type: "output",
+        prefix: "$",
+        compute: budgetRequiredGross,
+        when: (values) => budgetSolveFor(values) === "gross",
       },
       {
         name: "netIncome",
@@ -495,6 +541,7 @@ const MODES = {
     calculate: (input) =>
       budgetModel({
         ...input,
+        solveFor: input.solveFor === "gross" ? "gross" : "leftover",
         taxMode: input.taxMode === "percent" ? "percent" : "amount",
         savingsMode: input.savingsMode === "percent" ? "percent" : "amount",
       }),
@@ -526,6 +573,7 @@ form.addEventListener("input", (event) => {
   if (
     event.target.name === "kind" ||
     event.target.name === "includeCarValue" ||
+    event.target.name === "solveFor" ||
     event.target.name === "taxMode" ||
     event.target.name === "savingsMode"
   ) {
@@ -683,9 +731,11 @@ function renderField(field, values) {
     const prefix = field.prefix ? `<span class="affix">${field.prefix}</span>` : "";
     const suffix = field.suffix ? `<span class="affix">${field.suffix}</span>` : "";
     const sources =
-      field.name === "netIncome"
-        ? "field-grossIncome field-estimatedTaxes field-taxRate"
-        : "";
+      field.name === "requiredGross"
+        ? "field-targetLeftover field-estimatedTaxes field-taxRate field-savingsAmount field-savingsRate field-healthInsurance field-lifeInsurance field-vehicleInsurance field-otherInsurance field-mortgageRent field-food field-electricity field-gas field-water field-cableInternet field-cellphone field-vehicleFuel field-entertainment field-tithe field-subscriptions field-other"
+        : field.name === "netIncome"
+          ? "field-grossIncome field-requiredGross field-estimatedTaxes field-taxRate field-targetLeftover field-savingsAmount field-savingsRate field-healthInsurance field-lifeInsurance field-vehicleInsurance field-otherInsurance field-mortgageRent field-food field-electricity field-gas field-water field-cableInternet field-cellphone field-vehicleFuel field-entertainment field-tithe field-subscriptions field-other"
+          : "";
     const forAttr = sources ? ` for="${sources}"` : "";
     return `<div class="field"><div class="label-line"><span id="${id}">${label}</span>${mark}</div><div class="control output" aria-labelledby="${id}">${prefix}<output data-output="${field.name}"${forAttr}>${escapeAttr(shown)}</output>${suffix}</div></div>`;
   }
@@ -725,6 +775,10 @@ function renderField(field, values) {
   return `<div class="field"><div class="label-line"><label for="${id}">${label}</label>${mark}</div><div class="control">${prefix}<input id="${id}" name="${field.name}" type="${type}" inputmode="decimal" value="${escapeAttr(value)}" ${min} ${step} ${group} required />${suffix}</div></div>`;
 }
 
+function budgetSolveFor(values) {
+  return values?.solveFor === "gross" ? "gross" : "leftover";
+}
+
 function budgetTaxMode(values) {
   return values?.taxMode === "percent" ? "percent" : "amount";
 }
@@ -733,16 +787,83 @@ function budgetSavingsMode(values) {
   return values?.savingsMode === "percent" ? "percent" : "amount";
 }
 
+const BUDGET_EXPENSE_FIELDS = [
+  "healthInsurance",
+  "lifeInsurance",
+  "vehicleInsurance",
+  "otherInsurance",
+  "mortgageRent",
+  "food",
+  "electricity",
+  "gas",
+  "water",
+  "cableInternet",
+  "cellphone",
+  "vehicleFuel",
+  "entertainment",
+  "tithe",
+  "subscriptions",
+  "other",
+];
+
+function budgetExpenseTotal(values) {
+  return BUDGET_EXPENSE_FIELDS.reduce((sum, name) => {
+    const amount = parseNumber(values?.[name]);
+    return Number.isFinite(amount) ? sum + amount : NaN;
+  }, 0);
+}
+
+function budgetTaxRateValue(values) {
+  const rate = parseNumber(values?.taxRate);
+  return Number.isFinite(rate) ? rate / 100 : NaN;
+}
+
+function budgetSavingsRateValue(values) {
+  const rate = parseNumber(values?.savingsRate);
+  return Number.isFinite(rate) ? rate / 100 : NaN;
+}
+
+function budgetRequiredGross(values) {
+  const expenses = budgetExpenseTotal(values);
+  const target = parseNumber(values?.targetLeftover);
+  const useTaxPercent = budgetTaxMode(values) === "percent";
+  const useSavingsPercent = budgetSavingsMode(values) === "percent";
+  const taxes = useTaxPercent ? 0 : parseNumber(values?.estimatedTaxes);
+  const taxRate = useTaxPercent ? budgetTaxRateValue(values) : 0;
+  const savingsAmount = useSavingsPercent ? 0 : parseNumber(values?.savingsAmount);
+  const savingsRate = useSavingsPercent ? budgetSavingsRateValue(values) : 0;
+  if (![expenses, target].every(Number.isFinite)) return null;
+  if (useTaxPercent ? !Number.isFinite(taxRate) || taxRate >= 1 : !Number.isFinite(taxes)) return null;
+  if (useSavingsPercent ? !Number.isFinite(savingsRate) || savingsRate > 1 : !Number.isFinite(savingsAmount)) {
+    return null;
+  }
+  try {
+    return requiredGrossIncome({
+      expenses,
+      targetLeftover: target,
+      taxMode: useTaxPercent ? "percent" : "amount",
+      estimatedTaxes: taxes,
+      taxRate,
+      savingsMode: useSavingsPercent ? "percent" : "amount",
+      savingsAmount,
+      savingsRate,
+    });
+  } catch {
+    return null;
+  }
+}
+
 function budgetTaxAmount(values, gross) {
   if (budgetTaxMode(values) === "percent") {
-    const rate = parseNumber(values?.taxRate);
-    return Number.isFinite(rate) && Number.isFinite(gross) ? gross * (rate / 100) : NaN;
+    const rate = budgetTaxRateValue(values);
+    return Number.isFinite(rate) && Number.isFinite(gross) ? gross * rate : NaN;
   }
   return parseNumber(values?.estimatedTaxes);
 }
 
 function budgetNetIncome(values) {
-  const gross = parseNumber(values?.grossIncome);
+  const gross =
+    budgetSolveFor(values) === "gross" ? budgetRequiredGross(values) : parseNumber(values?.grossIncome);
   const taxes = budgetTaxAmount(values, gross);
   if (![gross, taxes].every(Number.isFinite)) return null;
   return gross - taxes;
@@ -1114,9 +1235,16 @@ function formatYears(years) {
 }
 
 function renderBudget(output) {
+  const seekingGross = output.solveFor === "gross";
   const leftoverLabel = output.shortfall ? "Shortfall" : "Leftover";
+  const headline = seekingGross
+    ? stat("Gross income", money.format(output.grossIncome), true)
+    : stat(leftoverLabel, money.format(Math.abs(output.leftover)), true, !output.shortfall);
   const paySummary = [
-    stat("Gross income", money.format(output.grossIncome)),
+    seekingGross
+      ? stat(leftoverLabel, money.format(Math.abs(output.leftover)), false, !output.shortfall)
+      : null,
+    seekingGross ? null : stat("Gross income", money.format(output.grossIncome)),
     stat("Estimated taxes", money.format(output.estimatedTaxes)),
     output.taxRate == null ? null : stat("Tax rate", percent.format(output.taxRate)),
     stat("Net income", money.format(output.netIncome), false, null, "Net income"),
@@ -1135,14 +1263,25 @@ function renderBudget(output) {
     output.savingsMode === "percent" && output.savingsRate != null
       ? `${money.format(output.savings)} in savings (${percent.format(output.savingsRate)} of net)`
       : `${money.format(output.savings)} in savings`;
+  const seekNote = seekingGross
+    ? note(
+        `Gross income of ${money.format(output.grossIncome)} covers ${money.format(output.expenses)} in expenses` +
+          (Math.abs(output.targetLeftover) < 0.005
+            ? " with no leftover"
+            : output.targetLeftover > 0
+              ? ` and leaves ${money.format(output.targetLeftover)} leftover`
+              : ` with a planned shortfall of ${money.format(Math.abs(output.targetLeftover))}`) +
+          ` after ${taxPhrase} and ${savingsPhrase}.`
+      )
+    : note(
+        `Net income is ${money.format(output.netIncome)} after ${taxPhrase}. Expenses total ${money.format(output.expenses)}, with ${savingsPhrase}.`
+      );
 
   return [
-    stat(leftoverLabel, money.format(Math.abs(output.leftover)), true, !output.shortfall),
+    headline,
     `<div class="stat-row pairs">${paySummary.join("")}</div>`,
     `<div class="stat-row pairs">${budgetSummary.join("")}</div>`,
-    note(
-      `Net income is ${money.format(output.netIncome)} after ${taxPhrase}. Expenses total ${money.format(output.expenses)}, with ${savingsPhrase}.`
-    ),
+    seekNote,
     budgetBreakdown(output),
   ].join("");
 }
